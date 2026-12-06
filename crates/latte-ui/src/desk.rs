@@ -18,6 +18,9 @@
 //! Not in Books: a newer version of Latte Books shows under the version, and opens the
 //! update dialog (`crate::updater`).
 //!
+//! Not in Books: after three days of use, the sidebar's foot asks once for a star on
+//! GitHub (`crate::star_ask`).
+//!
 //! Not in Books: every two seconds the desk looks for changes another device, such as an AI
 //! assistant, wrote to the file, and shows the page again when it may show them.
 //!
@@ -271,6 +274,7 @@ impl Desk {
             }
         };
         crate::telemetry::record(&crate::telemetry::route_feature(&route));
+        crate::star_ask::note_use(cx);
         let result: Result<(), String> = match nav {
             Nav::Reopen(_) => Ok(()),
             Nav::Doc(doc) if doc.schema_name() == "PrintTemplate" => {
@@ -594,6 +598,8 @@ impl Desk {
                     .gap_2()
                     .py_2()
                     .px_4()
+                    // Not in Books: the one-time ask for a star (`crate::star_ask`).
+                    .children(crate::star_ask::card(cx))
                     // Latte's own: Settings, a click away. Books has it in the Setup group.
                     .child({
                         let active = matches!(self.highlight, Route::Settings { .. });

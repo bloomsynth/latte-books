@@ -514,6 +514,7 @@ static OWN: &[(&str, &[u8])] = &[
     feather!("search"),
     feather!("settings"),
     feather!("square"),
+    feather!("star"),
     feather!("trash"),
     feather!("trash-2"),
     feather!("upload"),
