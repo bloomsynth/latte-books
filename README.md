@@ -35,6 +35,11 @@
   <img src="docs/images/dashboard.png" alt="The Latte Books dashboard for a made-up coffee roaster: a year of cash in and out, paid and unpaid invoices, monthly profit and loss, with a loss over a January campaign, and a donut of the top expenses" width="100%">
 </p>
 
+<p align="center">
+  ⭐ <strong>Like Latte Books?</strong> Give it a star with the <strong>Star</strong> button at the
+  top of this page. It helps more people find Latte Books, and keeps new features coming.
+</p>
+
 ## Why Latte Books
 
 - **Built for speed.** Made to be one of the fastest accounting apps you can install.

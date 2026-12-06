@@ -33,6 +33,7 @@ mod session;
 mod settings;
 mod setup_wizard;
 mod shortcuts;
+mod star_ask;
 mod telemetry;
 mod template_builder;
 mod updater;

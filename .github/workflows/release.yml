@@ -212,6 +212,13 @@ jobs:
             exit 1
           fi
           cat notes.md
+          # The release page ends with an ask for a star; the app's update dialog shows the
+          # notes alone (latest.json).
+          {
+            cat notes.md
+            printf '\n---\n\n⭐ **Like Latte Books?** [Star it on GitHub](https://github.com/%s) so more people find it, and [open an issue](https://github.com/%s/issues/new/choose) to say what you would like it to do next.\n' \
+              "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY"
+          } > release.md
 
       # What the app checks for updates: the version, these notes, and each system's file
       # with its signature.
@@ -280,5 +287,5 @@ jobs:
           # download buttons link to, skips pre-releases.
           prerelease: false
           make_latest: true
-          body_path: notes.md
+          body_path: release.md
           files: dist/*
