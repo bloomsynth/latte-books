@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    latte_regional::install();
     if std::env::args().nth(1).as_deref() == Some(latte_print::job::FLAG) {
         let code = latte_print::job::serve(std::io::stdin().lock(), std::io::stdout().lock());
         std::process::exit(code);

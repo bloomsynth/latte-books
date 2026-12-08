@@ -92,6 +92,18 @@ latte-books/
   logic needs them (Invoice, Payment, JournalEntry, StockMovement…).
 - **Every write goes through one place in `latte-db`** and is recorded in a change log
   (a `latte_changes` table). It costs little now, and it's what sync will be built on (§7).
+- **Country modules.** Core never names a country. It asks the company's `Region`
+  (`latte_core::region`), found by SystemSettings' `countryCode`; each country implements
+  it in its own folder of `latte-regional`, and `latte-app` and `latte-mcp` call
+  `latte_regional::install()` at startup. Modules are compiled in, with no Cargo feature per
+  country. A community module merges once it passes the shared checks, and is shown as
+  unverified until someone who knows that country's tax signs it off. The charts of accounts
+  and `countryInfo.json` stay in core, as Books' shared data.
+  *Country modules 2026-12-08: the trait and the India and Switzerland regions are in
+  place, with nothing behind them yet. India's GST and Switzerland's fields still live in
+  `latte-core` and `latte-schema`, and move behind the trait one step at a time: models,
+  setup, reports, the UI, prints and posting, then the schemas; then a guide to adding a
+  country.*
 
 ### Compatibility rule
 

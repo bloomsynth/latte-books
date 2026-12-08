@@ -21,6 +21,7 @@ fn main() {
             }
         }
     }
+    latte_regional::install();
     let stdin = std::io::stdin().lock();
     let stdout = std::io::stdout().lock();
     if let Err(e) = latte_mcp::server::serve(file, stdin, stdout) {
