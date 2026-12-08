@@ -11,6 +11,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use crate::reports::Report;
 use crate::{Error, Fyo, Model};
 
 /// What one country adds: its fields, rules, setup records and reports.
@@ -36,6 +37,33 @@ pub trait Region: Send + Sync {
     fn setup(&self, _fyo: &mut Fyo) -> Result<(), Error> {
         Ok(())
     }
+
+    /// The country's own reports, such as India's GST returns, and when a company has them.
+    fn reports(&self) -> Option<RegionReports> {
+        None
+    }
+}
+
+/// A country's own reports: listed after core's, and in a sidebar group of their own.
+pub struct RegionReports {
+    /// The sidebar group's label and icon, such as GST.
+    pub group: &'static str,
+    pub icon: &'static str,
+    pub reports: Vec<RegionReport>,
+    /// Whether the company has them, such as being registered for GST.
+    pub shown: fn(&Fyo) -> bool,
+    /// Why a company that hasn't them can't run one, after the report's name.
+    pub hidden_reason: &'static str,
+}
+
+/// One of a country's reports.
+pub struct RegionReport {
+    /// Its `reportName`, the route's name, such as `gstr-1`.
+    pub name: &'static str,
+    /// Its title, such as GSTR1.
+    pub title: &'static str,
+    /// Makes it with its default filters.
+    pub make: fn() -> Box<dyn Report>,
 }
 
 /// The region of a country without a module, or of a program that installed no resolver.

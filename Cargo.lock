@@ -4177,6 +4177,7 @@ name = "latte-regional"
 version = "0.1.0-beta.9"
 dependencies = [
  "fastrand",
+ "indexmap",
  "jiff",
  "latte-core",
  "latte-db",
@@ -4201,6 +4202,7 @@ dependencies = [
  "jiff",
  "latte-core",
  "latte-db",
+ "latte-regional",
  "latte-schema",
  "serde_json",
 ]
@@ -4220,6 +4222,7 @@ dependencies = [
  "latte-mcp",
  "latte-print",
  "latte-printer",
+ "latte-regional",
  "latte-schema",
  "raw-window-handle",
  "reqwest",

@@ -43,11 +43,11 @@ use latte_db::pesa::Money;
 use serde_json::{Map, Value, json};
 
 use super::{Gstr, PeriodInvoice, b2cl_limit, party_place, shown_date, state_code};
-use crate::Error;
-use crate::fyo::Fyo;
-use crate::fyo::model::doc::Doc;
-use crate::models::base_models::invoice::{exchange_rate, tax_base};
-use crate::models::helpers::{money, number, text};
+use latte_core::Error;
+use latte_core::fyo::Fyo;
+use latte_core::fyo::model::doc::Doc;
+use latte_core::models::base_models::invoice::{exchange_rate, tax_base};
+use latte_core::models::helpers::{money, number, text};
 
 /// The version of the Returns Offline Tool the JSON is for.
 const VERSION: &str = "GST3.2.4";

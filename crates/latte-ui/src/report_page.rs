@@ -96,8 +96,9 @@ fn filter_text(value: &FilterValue) -> String {
 }
 
 impl ReportPage {
-    pub fn build(name: &str) -> Option<Box<dyn Report>> {
-        reports::get_report(name)
+    /// The report `name`: core's, or one of the company's country's.
+    pub fn build(session: &Shared, name: &str) -> Option<Box<dyn Report>> {
+        reports::find_report(&session.borrow().fyo, name)
     }
 
     pub fn new(

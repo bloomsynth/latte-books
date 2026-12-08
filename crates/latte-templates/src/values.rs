@@ -175,7 +175,7 @@ pub fn print_values(
     }
 
     if schema_name == "PurchaseInvoice"
-        && let Some(charge) = latte_core::reports::gstr::reverse_charge::of_invoice(fyo, doc)?
+        && let Some(charge) = latte_regional::india::gstr::reverse_charge::of_invoice(fyo, doc)?
     {
         values.insert(
             "reverseCharge".to_owned(),
@@ -190,7 +190,7 @@ pub fn print_values(
 fn reverse_charge_values(
     fyo: &Fyo,
     formatter: &Formatter,
-    charge: &latte_core::reports::gstr::reverse_charge::ReverseCharge,
+    charge: &latte_regional::india::gstr::reverse_charge::ReverseCharge,
 ) -> Result<Value, Error> {
     let rows: Vec<Value> = charge
         .rows
@@ -207,7 +207,7 @@ fn reverse_charge_values(
             })
         })
         .collect();
-    let place = latte_core::reports::gstr::reverse_charge::place_of_supply(fyo);
+    let place = latte_regional::india::gstr::reverse_charge::place_of_supply(fyo);
     Ok(json!({
         "rows": rows,
         "value": formatter.currency(&charge.taxable),

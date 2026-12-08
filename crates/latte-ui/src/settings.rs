@@ -18,7 +18,7 @@
 //!   Filing, monthly or quarterly, which the GSTR reports follow. It is the GST tab of
 //!   AccountingSettings, so General and GST are one document, saved together. It links to
 //!   the Tax Templates, and sets up the reverse charge's accounts and templates for a
-//!   company made before Latte had them (`latte_core::reports::gstr::reverse_charge`).
+//!   company made before Latte had them (`latte_regional::india::gstr::reverse_charge`).
 
 use std::collections::HashMap;
 
@@ -191,7 +191,7 @@ impl SettingsPage {
     fn set_up_reverse_charge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let added = {
             let mut s = self.session.borrow_mut();
-            latte_core::reports::gstr::reverse_charge::set_up(&mut s.fyo)
+            latte_regional::india::gstr::reverse_charge::set_up(&mut s.fyo)
         };
         match added {
             Ok(added) => {
@@ -211,7 +211,7 @@ impl SettingsPage {
     fn tax_templates(&self, cx: &mut Context<Self>) -> Div {
         let set_up = {
             let s = self.session.borrow();
-            latte_core::reports::gstr::reverse_charge::is_set_up(&s.fyo).unwrap_or(true)
+            latte_regional::india::gstr::reverse_charge::is_set_up(&s.fyo).unwrap_or(true)
         };
         div()
             .v_flex()

@@ -12,9 +12,9 @@ use latte_core::fyo::format::Formatter;
 use latte_core::fyo::model::types::DocContext;
 use latte_core::models::base_models::invoice::get_return_doc;
 use latte_core::models::helpers;
-use latte_core::reports::gstr::{Filing, Gstr, Gstr3b, Period, reverse_charge};
 use latte_core::reports::{FilterValue, RawValue, Report};
 use latte_core::{Doc, Fyo};
+use latte_regional::india::gstr::{Filing, Gstr, Gstr3b, Period, reverse_charge};
 
 #[test]
 fn an_indian_address_shows_its_parts_and_its_place_of_supply() {
@@ -1273,4 +1273,36 @@ fn setting_up_an_indian_company_makes_what_books_makes() {
         |r| r.get::<_, String>(0),
     );
     assert_eq!(fiscal_year_start.unwrap(), "2026-04-01");
+}
+
+#[test]
+fn the_gst_returns_show_once_the_company_has_a_gstin() {
+    use latte_core::reports::{find_report, report_list, unavailable};
+    use latte_core::views::sidebar::sidebar;
+
+    let file = TempFile::new("gst-returns");
+    let mut fyo = indian_company(&file);
+    let gst = |fyo: &Fyo| -> Vec<String> {
+        sidebar(fyo)
+            .into_iter()
+            .find(|g| g.label == "GST")
+            .map(|g| g.items.into_iter().map(|i| i.label).collect())
+            .unwrap_or_default()
+    };
+    let listed = |fyo: &Fyo| report_list(fyo).iter().any(|(name, _)| *name == "gstr-1");
+
+    assert!(gst(&fyo).is_empty());
+    assert!(!listed(&fyo));
+    assert!(find_report(&fyo, "gstr-1").is_some());
+    assert!(unavailable(&fyo, "gstr-1").is_some_and(|why| why.contains("no GSTIN")));
+
+    fyo.db
+        .update(
+            "AccountingSettings",
+            &map([("gstin", text("29AABCA1234A1Z5"))]),
+        )
+        .unwrap();
+    assert_eq!(gst(&fyo), ["GSTR1", "GSTR3B"]);
+    assert!(listed(&fyo));
+    assert_eq!(unavailable(&fyo, "gstr-1"), None);
 }

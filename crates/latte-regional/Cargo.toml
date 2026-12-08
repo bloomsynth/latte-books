@@ -10,8 +10,9 @@ publish.workspace = true
 latte-core.workspace = true
 latte-db.workspace = true
 latte-schema.workspace = true
-
-[dev-dependencies]
+indexmap.workspace = true
 jiff.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
 fastrand.workspace = true

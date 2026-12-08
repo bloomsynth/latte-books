@@ -65,8 +65,9 @@ impl ReportPrintPage {
         {
             return Ok(last.clone());
         }
-        let mut report = reports::get_report(name).ok_or_else(|| format!("No report {name}"))?;
         let s = session.borrow();
+        let mut report =
+            reports::find_report(&s.fyo, name).ok_or_else(|| format!("No report {name}"))?;
         let rows = report
             .run(&s.fyo, &s.formatter)
             .map_err(|e| e.to_string())?;

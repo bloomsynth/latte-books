@@ -6,7 +6,7 @@
 //! them and for the goods still taxed at 28%. Also not in Books: the reverse charge's
 //! accounts and templates (reports/gstr/reverse_charge.rs).
 
-use latte_core::reports::gstr::reverse_charge;
+use super::gstr::reverse_charge;
 use latte_core::{Error, Fyo};
 use latte_db::{DocValue, DocValueMap};
 

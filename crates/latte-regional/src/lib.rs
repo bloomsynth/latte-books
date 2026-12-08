@@ -7,7 +7,7 @@
 //! The countries' code still lives in `latte-core` and `latte-schema` and moves here a
 //! piece at a time (docs/PLAN.md, "Country modules").
 
-mod india;
+pub mod india;
 mod switzerland;
 
 use std::sync::Arc;
@@ -21,6 +21,11 @@ pub fn region(country_code: &str) -> Option<Arc<dyn Region>> {
         "ch" => Some(Arc::new(switzerland::Switzerland)),
         _ => None,
     }
+}
+
+/// Every country with a module.
+pub fn all() -> Vec<Arc<dyn Region>> {
+    vec![Arc::new(india::India), Arc::new(switzerland::Switzerland)]
 }
 
 /// Lets core find the countries here. Each program calls it once, before opening a file.

@@ -7,7 +7,6 @@
 
 use crate::fyo::Fyo;
 use crate::models::helpers::single_is_truthy;
-use crate::reports::gstr::is_gst_registered;
 
 /// Where a sidebar item goes. Books' routes, as values.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -249,12 +248,21 @@ pub fn sidebar(fyo: &Fyo) -> Vec<SidebarGroup> {
         groups.push(group("POS", "pos", Route::Pos, vec![]));
     }
 
-    if is_gst_registered(fyo) {
+    // The country's reports, such as India's GST returns once the company has a GSTIN.
+    if let Some(reports) = fyo.region().reports()
+        && (reports.shown)(fyo)
+        && let Some(first) = reports.reports.first()
+    {
+        let items = reports
+            .reports
+            .iter()
+            .map(|r| report(r.title, r.name))
+            .collect();
         groups.push(group(
-            "GST",
-            "gst",
-            Route::Report("gstr-1".to_owned()),
-            vec![report("GSTR1", "gstr-1"), report("GSTR3B", "gstr-3b")],
+            reports.group,
+            reports.icon,
+            Route::Report(first.name.to_owned()),
+            items,
         ));
     }
 
@@ -281,7 +289,6 @@ pub fn sidebar(fyo: &Fyo) -> Vec<SidebarGroup> {
 mod tests {
     use super::*;
     use crate::setup_tests::{TempFile, indian_company};
-    use crate::tests::{map, text};
 
     fn items<'a>(groups: &'a [SidebarGroup], label: &str) -> Vec<&'a str> {
         groups
@@ -294,7 +301,7 @@ mod tests {
     #[test]
     fn setup_is_in_common_and_tools_and_settings_is_at_the_foot() {
         let file = TempFile::new("sidebar");
-        let mut fyo = indian_company(&file);
+        let fyo = indian_company(&file);
         let groups = sidebar(&fyo);
         let labels: Vec<&str> = groups.iter().map(|g| g.label.as_str()).collect();
         assert!(!labels.contains(&"Setup"));
@@ -318,15 +325,6 @@ mod tests {
             .flat_map(|g| &g.items)
             .any(|i| matches!(i.route, Route::Settings { .. }));
         assert!(!settings);
-
-        // The GST returns, once the company has a GSTIN.
         assert!(!labels.contains(&"GST"));
-        fyo.db
-            .update(
-                "AccountingSettings",
-                &map([("gstin", text("29AABCA1234A1Z5"))]),
-            )
-            .unwrap();
-        assert_eq!(items(&sidebar(&fyo), "GST"), ["GSTR1", "GSTR3B"]);
     }
 }

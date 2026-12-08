@@ -5,8 +5,8 @@
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 
-use crate::fyo::Fyo;
-use crate::models::helpers::single_text;
+use latte_core::fyo::Fyo;
+use latte_core::models::helpers::single_text;
 
 /// How often the company files GSTR-1: AccountingSettings' Return Filing, as chosen on the
 /// GST portal.

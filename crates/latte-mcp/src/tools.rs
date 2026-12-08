@@ -47,7 +47,13 @@ pub fn list() -> Value {
         "type": "object",
         "description": "Field values by fieldname. A table field takes a list of rows, each an object of the row's fields. Amounts and quantities are numbers or text, dates are like 2026-04-01, and links are the linked document's name.",
     });
-    let reports: Vec<&str> = reports::REPORTS.iter().map(|(name, _)| *name).collect();
+    // Core's reports and every country's: the open company's country isn't known here.
+    let mut reports: Vec<&str> = reports::REPORTS.iter().map(|(name, _)| *name).collect();
+    for region in latte_regional::all() {
+        if let Some(own) = region.reports() {
+            reports.extend(own.reports.iter().map(|r| r.name));
+        }
+    }
     let template_types = json!({ "type": "string", "enum": TEMPLATE_TYPES, "description": "The document type the template prints" });
     let printed = json!({ "type": "string", "description": "The document's type: SalesInvoice, SalesQuote, PurchaseInvoice, JournalEntry, Payment, Shipment, PurchaseReceipt or StockMovement" });
     let template = json!({ "type": "string", "description": "A print template's name, from list_print_templates; the document's default template if left out" });
@@ -653,18 +659,11 @@ fn filter_kind(kind: &FilterKind) -> Value {
     }
 }
 
-/// Whether the company has a report, as the app shows it: GSTR-1 and GSTR-3B only for a
-/// company registered for GST, one with a GSTIN.
-fn has_report(fyo: &Fyo, name: &str) -> bool {
-    !name.starts_with("gstr-") || reports::gstr::is_gst_registered(fyo)
-}
-
 fn list_reports(fyo: &Fyo) -> Outcome {
-    let list: Vec<Value> = reports::REPORTS
+    let list: Vec<Value> = reports::report_list(fyo)
         .iter()
-        .filter(|(name, _)| has_report(fyo, name))
         .filter_map(|(name, title)| {
-            let report = reports::get_report(name)?;
+            let report = reports::find_report(fyo, name)?;
             let filters: Vec<Value> = report
                 .filters(fyo)
                 .iter()
@@ -698,11 +697,10 @@ pub(crate) fn prepared_report(
     filters: Option<&Value>,
 ) -> Result<Box<dyn reports::Report>, String> {
     let mut report =
-        reports::get_report(name).ok_or_else(|| format!("There's no report \"{name}\""))?;
-    if !has_report(fyo, name) {
-        return Err(format!(
-            "{name} is for a company registered for GST, and this one has no GSTIN; it can be set in Settings, under GST"
-        ));
+        reports::find_report(fyo, name).ok_or_else(|| format!("There's no report \"{name}\""))?;
+    // Such as a GST return for a company that has no GSTIN.
+    if let Some(reason) = reports::unavailable(fyo, name) {
+        return Err(reason);
     }
     let known = report.filters(fyo);
     if let Some(Value::Object(given)) = filters {

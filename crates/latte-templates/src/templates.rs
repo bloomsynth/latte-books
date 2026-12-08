@@ -92,7 +92,7 @@ fn self_invoice() -> PrintTemplate {
 /// under the reverse charge, last, its Self Invoice.
 pub fn template_names_for(fyo: &Fyo, doc: &Doc) -> Vec<String> {
     let mut names = template_names(fyo, doc.schema_name());
-    let reverse_charge = latte_core::reports::gstr::reverse_charge::of_invoice(fyo, doc);
+    let reverse_charge = latte_regional::india::gstr::reverse_charge::of_invoice(fyo, doc);
     if matches!(reverse_charge, Ok(Some(_))) && !names.iter().any(|n| n == SELF_INVOICE) {
         names.push(SELF_INVOICE.to_owned());
     }
