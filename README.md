@@ -68,6 +68,8 @@ What makes it this fast:
 - **Drawn on the GPU** by [GPUI](https://www.gpui.rs/), the framework behind the Zed
   editor. Long lists and reports draw only the rows on screen, so they scroll smoothly.
 - **Lightweight.** The whole app is one small program that uses very little memory.
+- **Stays fast as your books grow.** Latte indexes the company file, so opening or saving
+  an invoice takes about as long with thousands of invoices as with a few.
 - **Offline and private.** Everything runs on your computer, with no server and no
   internet needed, and your data never leaves it.
 

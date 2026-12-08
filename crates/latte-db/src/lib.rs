@@ -12,6 +12,7 @@ mod converter;
 mod core;
 mod create;
 mod edit_log;
+mod indexes;
 pub mod pesa;
 mod write;
 
@@ -109,12 +110,14 @@ impl Database {
     }
 
     /// Opens a company file for writing. Every write is recorded in its `latte_changes`
-    /// table as made on `device`.
+    /// table as made on `device`. Adds the indexes Latte keeps (`latte_…`) that the file
+    /// doesn't have yet.
     pub fn open(path: impl AsRef<Path>, device: impl Into<String>) -> Result<Self, Error> {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let mut db = Self::from_connection(Connection::open_with_flags(path, flags)?)?;
         db.core.enable_change_log(device)?;
         db.core.add_custom_field_columns()?;
+        db.core.add_indexes()?;
         Ok(db)
     }
 

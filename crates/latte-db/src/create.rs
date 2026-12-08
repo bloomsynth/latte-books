@@ -9,6 +9,7 @@
 // Differences from Books:
 // - Books deletes a file already at the path; this refuses to.
 // - It is all one transaction: if anything fails, no file is left behind.
+// - It adds Latte's indexes (`latte_…`, see indexes.rs), which Books doesn't make.
 // - Books sets the version later, when the app starts (`setVersion`); this sets it here,
 //   so the file can be opened.
 
@@ -102,6 +103,7 @@ fn fill(core: &mut DatabaseCore, country_code: &str, device: &str) -> Result<(),
     for table in &tables {
         core.create_table(table)?;
     }
+    core.add_indexes()?;
     core.enable_change_log(device.to_owned())?;
     initialize_singles(core)?;
     run_patches(core)?;
