@@ -23,22 +23,6 @@ use crate::models::inventory::{
     stock_transfer_item,
 };
 
-/// `getRegionalModels`: the models of a country's own schemas, to pass to
-/// [`Fyo::register_models`](crate::Fyo::register_models). Only India has some.
-pub fn regional_models(country_code: &str) -> HashMap<String, Arc<dyn Model>> {
-    if country_code != "in" {
-        return HashMap::new();
-    }
-    let models: [(&str, Arc<dyn Model>); 2] = [
-        ("Address", Arc::new(address::IndianAddress)),
-        ("Party", Arc::new(party::IndianParty)),
-    ];
-    models
-        .into_iter()
-        .map(|(name, model)| (name.to_owned(), model))
-        .collect()
-}
-
 /// `models`, to pass to [`Fyo::register_models`](crate::Fyo::register_models).
 pub fn models() -> HashMap<String, Arc<dyn Model>> {
     let models: [(&str, Arc<dyn Model>); 33] = [
@@ -111,8 +95,6 @@ pub(crate) mod invoice_tests;
 pub(crate) mod payment_tests;
 #[cfg(test)]
 mod pricing_tests;
-#[cfg(test)]
-mod regional_tests;
 #[cfg(test)]
 mod report_tests;
 #[cfg(test)]

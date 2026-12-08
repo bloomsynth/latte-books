@@ -415,13 +415,24 @@ impl Render for SetupWizard {
             field("fullname", window, cx),
             field("email", window, cx),
         ];
+        // A country whose module the community made and no tax expert has checked yet.
+        let unverified = latte_core::region::is_unverified(&setup::country_code(
+            &self.options.country,
+        ))
+        .then(|| {
+            div()
+                .text_12()
+                .text_color(gray(600))
+                .child(t(latte_core::region::UNVERIFIED))
+        });
+        let country = div()
+            .v_flex()
+            .gap_1()
+            .child(self.country.clone())
+            .children(unverified)
+            .into_any_element();
         let locale = vec![
-            labelled(
-                "Country",
-                self.country.clone().into_any_element(),
-                false,
-                cx,
-            ),
+            labelled("Country", country, false, cx),
             labelled(
                 "Currency",
                 self.currency.clone().into_any_element(),

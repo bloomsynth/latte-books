@@ -96,8 +96,9 @@ fn filter_text(value: &FilterValue) -> String {
 }
 
 impl ReportPage {
-    pub fn build(name: &str) -> Option<Box<dyn Report>> {
-        reports::get_report(name)
+    /// The report `name`: core's, or one of the company's country's.
+    pub fn build(session: &Shared, name: &str) -> Option<Box<dyn Report>> {
+        reports::find_report(&session.borrow().fyo, name)
     }
 
     pub fn new(
@@ -775,10 +776,7 @@ impl ReportPage {
 
     /// `usePagination`: the ledgers and GST returns come a page at a time.
     fn paginated(&self) -> bool {
-        matches!(
-            self.report.report_name(),
-            "general-ledger" | "stock-ledger" | "gstr-1"
-        )
+        self.report.paginated()
     }
 
     /// The rows shown: those not under a folded group, and on the page.

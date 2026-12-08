@@ -34,6 +34,12 @@ porting principle in [docs/PLAN.md](docs/PLAN.md).
 - **Docs change with the code**, in the same pull request: the README, PLAN, DEVIATIONS and
   BOOKS-BUGS as they apply.
 
+## Adding a country
+
+A country's tax fields, rules, reports and prints live in a module of their own in
+`crates/latte-regional`. [docs/REGIONS.md](docs/REGIONS.md) says how to add one; start
+with a [new country issue](https://github.com/bloomsynth/latte-books/issues/new?template=new_country.yml).
+
 ## Building and checking
 
 You need [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the Rust version. On

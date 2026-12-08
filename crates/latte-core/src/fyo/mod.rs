@@ -66,7 +66,12 @@ impl Fyo {
     /// (`initializeAndRegister`).
     pub fn with_models(db: Database) -> Self {
         let mut fyo = Self::new(db);
-        let regional_models = crate::models::regional_models(fyo.db.country_code());
+        let regional_models = fyo
+            .region
+            .models()
+            .into_iter()
+            .map(|(name, model)| (name.to_owned(), model))
+            .collect();
         fyo.register_models(crate::models::models(), regional_models);
         fyo
     }
@@ -108,8 +113,8 @@ impl Fyo {
 
     /// The company's country module ([`NoRegion`](crate::region::NoRegion) when its
     /// country has none).
-    pub fn region(&self) -> &dyn Region {
-        self.region.as_ref()
+    pub fn region(&self) -> Arc<dyn Region> {
+        Arc::clone(&self.region)
     }
 
     /// The signed-in user, who is written as `createdBy` and `modifiedBy`.

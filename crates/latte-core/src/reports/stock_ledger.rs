@@ -96,14 +96,14 @@ pub(crate) fn computed_entries(fyo: &Fyo) -> Result<Vec<ComputedStockLedgerEntry
     Ok(get_stock_ledger_entries(&raw, ValuationMethod::Fifo))
 }
 
-pub(crate) fn text_filter(value: &FilterValue) -> Option<String> {
+pub fn text_filter(value: &FilterValue) -> Option<String> {
     match value {
         FilterValue::Text(text) if !text.is_empty() => Some(text.clone()),
         _ => None,
     }
 }
 
-pub(crate) fn date_filter(value: &FilterValue) -> Option<Date> {
+pub fn date_filter(value: &FilterValue) -> Option<Date> {
     match value {
         FilterValue::Date(date) => Some(*date),
         _ => None,
@@ -349,6 +349,10 @@ impl Report for StockLedger {
 
     fn report_name(&self) -> &'static str {
         "stock-ledger"
+    }
+
+    fn paginated(&self) -> bool {
+        true
     }
 
     fn filters(&self, fyo: &Fyo) -> Vec<Filter> {

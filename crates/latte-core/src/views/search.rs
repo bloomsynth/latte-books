@@ -16,7 +16,6 @@ use latte_db::{DocValueMap, FieldValue, GetAllOptions, Order, RawValue};
 
 use crate::fyo::model::helpers::js_number_string;
 use crate::models::helpers::single_is_truthy;
-use crate::reports::REPORTS;
 use crate::views::list::create_values;
 use crate::views::sidebar::Route;
 use crate::{Error, Fyo};
@@ -834,15 +833,15 @@ fn create_list(fyo: &Fyo) -> Vec<SearchItem> {
     items
 }
 
-/// `getReportList`: inventory reports only with inventory on, GST ones only with a GSTIN.
+/// `getReportList`: inventory reports only with inventory on, and the country's only when
+/// the company has them (India's GST ones with a GSTIN).
 fn report_list(fyo: &Fyo) -> Vec<SearchItem> {
-    let has_gstin = crate::reports::gstr::is_gst_registered(fyo);
     let has_inventory = single_is_truthy(fyo, "AccountingSettings", "enableInventory");
-    REPORTS
+    crate::reports::report_list(fyo)
         .iter()
-        .filter(|(name, title)| {
+        .filter(|(name, _)| {
             let is_inventory = matches!(*name, "stock-ledger" | "stock-balance");
-            (has_inventory || !is_inventory) && (has_gstin || !title.starts_with("GST"))
+            has_inventory || !is_inventory
         })
         .map(|(name, title)| {
             let target = SearchTarget::Route(Route::Report((*name).to_owned()));

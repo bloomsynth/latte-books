@@ -320,7 +320,7 @@ impl Desk {
                         Err(e) => Err(e),
                     }
                 }
-                Route::Report(name) => match ReportPage::build(&name) {
+                Route::Report(name) => match ReportPage::build(&session, &name) {
                     Some(report) => {
                         let page = cx.new(|cx| ReportPage::new(session, report, &[], window, cx));
                         self.watch(page, window, cx);
@@ -334,7 +334,8 @@ impl Desk {
                         Ok(())
                     }
                 },
-                Route::FilteredReport { name, filters } => match ReportPage::build(&name) {
+                Route::FilteredReport { name, filters } => match ReportPage::build(&session, &name)
+                {
                     Some(report) => {
                         let page =
                             cx.new(|cx| ReportPage::new(session, report, &filters, window, cx));

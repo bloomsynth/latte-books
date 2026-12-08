@@ -116,7 +116,7 @@ fn enable_discounting(fyo: &Fyo) -> bool {
 }
 
 /// `exchangeRate ?? 1`.
-pub(crate) fn exchange_rate(doc: &Doc) -> f64 {
+pub fn exchange_rate(doc: &Doc) -> f64 {
     number(doc, "exchangeRate").unwrap_or(1.0)
 }
 
@@ -211,7 +211,7 @@ pub(crate) fn get_tax_items(doc: &Doc, fyo: &Fyo) -> Result<Vec<TaxItem>, Error>
 /// What a row's taxes are taken on, in the invoice's currency: its amount less its
 /// discount, or its whole amount when the discount is applied after tax. A return's is
 /// negative.
-pub(crate) fn tax_base(doc: &Doc, fyo: &Fyo, item: &Doc) -> Result<Money, Error> {
+pub fn tax_base(doc: &Doc, fyo: &Fyo, item: &Doc) -> Result<Money, Error> {
     let mut amount = required_money(item, "amount")?;
     if is_return(doc) && amount.is_positive() {
         amount = amount.neg()?;
@@ -275,8 +275,9 @@ pub(crate) fn posting_amount(amount: Money, is_return: bool) -> Result<Money, Er
 }
 
 /// Posts a tax row: an invoice's on `debit`'s side (a purchase's) or the other (a
-/// sale's), and a return's on the opposite one. A row of the other sign, such as a reverse
-/// charge's RCM row (gstr/reverse_charge.rs), is taken off, so it goes on the other side.
+/// sale's), and a return's on the opposite one. A row of the other sign, such as the RCM
+/// row of India's reverse charge (in latte-regional), is taken off, so it goes on the
+/// other side.
 ///
 /// Books posts every row on its side as it is, so a taken-off row is a negative debit or
 /// credit. The balances are the same; Latte's ledger shows the row as what it is.

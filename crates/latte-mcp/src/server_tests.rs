@@ -210,6 +210,8 @@ fn an_assistant_invoices_a_customer() {
 
 #[test]
 fn an_assistant_has_the_gst_returns_only_with_a_gstin() {
+    // The GST returns are India's, from its module, which latte-mcp's main installs.
+    latte_regional::install();
     let file = company();
     let reports = |server: &mut Server| -> Vec<String> {
         ok(server, "list_reports", json!({}))

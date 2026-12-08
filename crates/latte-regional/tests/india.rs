@@ -1,20 +1,20 @@
-// Tests of India's regional models, the Address model and the GSTR reports.
+//! Tests of India's regional models, the Address model and the GSTR reports.
+
+mod common;
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use latte_db::DocValue;
 use serde_json::{Value, json};
 
-use crate::fyo::format::Formatter;
-use crate::fyo::model::types::DocContext;
-use crate::models::base_models::invoice::get_return_doc;
-use crate::models::helpers;
-use crate::models::invoice_tests::{posting, postings};
-use crate::reports::gstr::{Filing, Gstr, Gstr3b, Period, reverse_charge};
-use crate::reports::{FilterValue, RawValue, Report};
-use crate::setup_tests::{TempFile, indian_company};
-use crate::tests::{map, text};
-use crate::{Doc, Fyo};
+use common::{TempFile, count, indian_company, map, money, posting, postings, setting, text};
+use latte_core::fyo::format::Formatter;
+use latte_core::fyo::model::types::DocContext;
+use latte_core::models::base_models::invoice::get_return_doc;
+use latte_core::models::helpers;
+use latte_core::reports::{FilterValue, RawValue, Report};
+use latte_core::{Doc, Fyo};
+use latte_regional::india::gstr::{Filing, Gstr, Gstr3b, Period, reverse_charge};
 
 #[test]
 fn an_indian_address_shows_its_parts_and_its_place_of_supply() {
@@ -738,7 +738,7 @@ fn gstr_1_export_takes_rates_from_the_tax_and_values_in_rupees() {
         .unwrap();
     doc.sync(&mut fyo).unwrap();
     doc.submit(&mut fyo).unwrap();
-    assert_eq!(crate::tests::money(&doc, "grandTotal"), "2.95");
+    assert_eq!(money(&doc, "grandTotal"), "2.95");
 
     let json = gstr_1(&fyo, date(2026, 8, 1), date(2026, 8, 31)).1.unwrap();
     assert_eq!(json["b2b"][0]["ctin"], "29AABCL1234A1Z5");
@@ -843,7 +843,7 @@ fn gstr_filing_follows_the_return_filing_setting() {
     };
     let periods = |report: &Gstr, fyo: &Fyo| -> Vec<(String, String)> {
         match report.filters(fyo).remove(1).kind {
-            crate::reports::FilterKind::Select(options) => options,
+            latte_core::reports::FilterKind::Select(options) => options,
             kind => panic!("{kind:?}"),
         }
     };
@@ -1051,6 +1051,17 @@ fn a_reverse_charge_purchase_is_for_the_bill_and_posts_the_tax_owed() {
         ]
     );
 
+    // It also prints as its self-invoice, with the charge in its values.
+    let self_invoice = latte_regional::india::print::SELF_INVOICE;
+    let names = latte_templates::templates::template_names_for(&fyo, &doc);
+    assert_eq!(names.last().map(String::as_str), Some(self_invoice));
+    let template = latte_templates::templates::load(&mut fyo, self_invoice).unwrap();
+    assert_eq!(template.kind, "PurchaseInvoice");
+    let formatter = Formatter::new(&fyo).unwrap();
+    let values =
+        latte_templates::print_values(&mut fyo, &formatter, &doc, &|s| s.to_owned()).unwrap();
+    assert_eq!(values["doc"]["reverseCharge"]["integrated"], json!(true));
+
     let charge = reverse_charge::of_invoice(&fyo, &doc).unwrap().unwrap();
     assert_eq!(charge.taxable.float(), 1000.0);
     assert_eq!(charge.igst.float(), 180.0);
@@ -1198,5 +1209,165 @@ fn gstr_3b_sums_up_sales_the_reverse_charge_and_the_credit() {
     assert_eq!(
         report.file_name(&fyo).as_deref(),
         Some("GSTR3B_29AABCA1234A1Z5_122026")
+    );
+}
+
+#[test]
+fn setting_up_an_indian_company_makes_what_books_makes() {
+    let file = TempFile::new("india");
+    let fyo = indian_company(&file);
+
+    // And the reverse charge accounts and templates, which Books has not.
+    assert_eq!(count(&fyo, "Account"), 82);
+    assert_eq!(
+        fyo.db
+            .get_doc("Account", "Acme Bank")
+            .unwrap()
+            .get("parentAccount"),
+        Some(&DocValue::Text("Bank Accounts".into()))
+    );
+    // Books' 18, and GST-40 and IGST-40.
+    assert_eq!(count(&fyo, "Tax"), 24);
+    assert_eq!(count(&fyo, "TaxDetail"), 41);
+    assert!(fyo.db.exists("Tax", Some("GST-40")).unwrap());
+    assert!(fyo.db.exists("Tax", Some("IGST-40")).unwrap());
+    assert_eq!(count(&fyo, "Currency"), 147);
+    assert_eq!(count(&fyo, "UOM"), 6);
+    assert_eq!(count(&fyo, "PaymentMethod"), 3);
+    assert_eq!(count(&fyo, "PatchRun"), 9);
+    assert_eq!(count(&fyo, "NumberSeries"), 9);
+    assert_eq!(count(&fyo, "Location"), 1);
+
+    let text = |value: &str| Some(text(value));
+    assert_eq!(setting(&fyo, "SystemSettings", "version"), text("0.36.0"));
+    assert_eq!(setting(&fyo, "SystemSettings", "countryCode"), text("in"));
+    assert_eq!(setting(&fyo, "SystemSettings", "locale"), text("en-IN"));
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "companyName"),
+        text("Acme")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "discountAccount"),
+        text("Discounts")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "writeOffAccount"),
+        text("Write Off")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "roundOffAccount"),
+        text("Rounded Off")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "setupComplete"),
+        Some(DocValue::Bool(true))
+    );
+    assert_eq!(
+        setting(&fyo, "Defaults", "salesInvoiceNumberSeries"),
+        text("SINV-")
+    );
+    assert_eq!(
+        setting(&fyo, "InventorySettings", "stockInHand"),
+        text("Stock In Hand")
+    );
+    assert_eq!(
+        setting(&fyo, "InventorySettings", "defaultLocation"),
+        text("Stores")
+    );
+    // Links to what doesn't exist yet are dropped, as Books does.
+    assert_eq!(setting(&fyo, "POSSettings", "cashAccount"), None);
+    assert_eq!(setting(&fyo, "POSSettings", "posUI"), text("Classic"));
+
+    let fiscal_year_start = fyo.db.core().connection().query_row(
+        "select value from SingleValue where fieldname = 'fiscalYearStart'",
+        [],
+        |r| r.get::<_, String>(0),
+    );
+    assert_eq!(fiscal_year_start.unwrap(), "2026-04-01");
+}
+
+#[test]
+fn the_gst_returns_show_once_the_company_has_a_gstin() {
+    use latte_core::reports::{find_report, report_list, unavailable};
+    use latte_core::views::sidebar::sidebar;
+
+    let file = TempFile::new("gst-returns");
+    let mut fyo = indian_company(&file);
+    let gst = |fyo: &Fyo| -> Vec<String> {
+        sidebar(fyo)
+            .into_iter()
+            .find(|g| g.label == "GST")
+            .map(|g| g.items.into_iter().map(|i| i.label).collect())
+            .unwrap_or_default()
+    };
+    let listed = |fyo: &Fyo| report_list(fyo).iter().any(|(name, _)| *name == "gstr-1");
+
+    assert!(gst(&fyo).is_empty());
+    assert!(!listed(&fyo));
+    assert!(find_report(&fyo, "gstr-1").is_some());
+    assert!(unavailable(&fyo, "gstr-1").is_some_and(|why| why.contains("no GSTIN")));
+
+    fyo.db
+        .update(
+            "AccountingSettings",
+            &map([("gstin", text("29AABCA1234A1Z5"))]),
+        )
+        .unwrap();
+    assert_eq!(gst(&fyo), ["GSTR1", "GSTR3B"]);
+    assert!(listed(&fyo));
+    assert_eq!(unavailable(&fyo, "gstr-1"), None);
+}
+
+#[test]
+fn settings_has_a_gst_tab_that_sets_up_the_reverse_charge() {
+    use latte_core::region::SettingsButton;
+
+    let file = TempFile::new("gst-settings");
+    let mut fyo = indian_company(&file);
+    let tabs = fyo.region().settings_tabs();
+    let [tab] = tabs.as_slice() else {
+        panic!("one tab");
+    };
+    assert_eq!(
+        (tab.id, tab.schema, tab.field),
+        ("GST", "AccountingSettings", "gstin")
+    );
+    assert!(
+        fyo.schema("AccountingSettings")
+            .unwrap()
+            .field("gstin")
+            .is_some()
+    );
+    let titles: Vec<&str> = tab.sections.iter().map(|s| s.title).collect();
+    assert_eq!(titles, ["Tax Templates", "Reverse Charge"]);
+
+    // A new company has the reverse charge set up, so its button isn't shown, and running
+    // it adds nothing.
+    let Some(SettingsButton::Run { shown, run, .. }) = &tab.sections[1].button else {
+        panic!("Reverse Charge runs a set-up");
+    };
+    assert!(!shown(&fyo));
+    assert!(run(&mut fyo).unwrap().is_empty());
+}
+
+#[test]
+fn an_indian_companys_settings_have_a_gst_tab() {
+    let file = TempFile::new("form-gst-tab");
+    let mut fyo = indian_company(&file);
+    let doc = fyo.get_doc("AccountingSettings", None).unwrap();
+    let tabs = latte_core::views::field::form_layout(&fyo, &doc);
+    let names: Vec<&str> = tabs.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Main", "GST"]);
+    let gst: Vec<&str> = tabs[1]
+        .sections
+        .iter()
+        .flat_map(|s| s.fields.iter().map(|f| f.fieldname.as_str()))
+        .collect();
+    assert_eq!(gst, ["gstin", "gstReturnFiling"]);
+    assert!(
+        tabs[0]
+            .sections
+            .iter()
+            .all(|s| s.fields.iter().all(|f| f.fieldname != "gstin"))
     );
 }

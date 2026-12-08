@@ -23,13 +23,13 @@ use super::Gstr;
 use super::export::{RowKind, row_kind};
 use super::period::{Filing, Period};
 use super::reverse_charge;
-use crate::Error;
-use crate::fyo::Fyo;
-use crate::fyo::format::Formatter;
-use crate::fyo::model::doc::Doc;
-use crate::models::base_models::invoice::{exchange_rate, tax_base};
-use crate::models::helpers::text;
-use crate::reports::{
+use latte_core::Error;
+use latte_core::fyo::Fyo;
+use latte_core::fyo::format::Formatter;
+use latte_core::fyo::model::doc::Doc;
+use latte_core::models::base_models::invoice::{exchange_rate, tax_base};
+use latte_core::models::helpers::text;
+use latte_core::reports::{
     Align, Column, Filter, FilterKind, FilterValue, RawValue, Report, ReportCell, ReportRow,
 };
 

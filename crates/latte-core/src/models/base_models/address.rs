@@ -60,7 +60,7 @@ pub fn indian_states() -> Vec<&'static str> {
     states
 }
 
-fn options(values: Vec<&str>) -> Vec<SelectOption> {
+pub fn options(values: Vec<&str>) -> Vec<SelectOption> {
     values
         .into_iter()
         .map(|value| SelectOption {
@@ -129,37 +129,6 @@ impl Model for Address {
     }
 
     fn list(&self, fieldname: &str, ctx: Option<&DocContext<'_>>) -> Option<Vec<SelectOption>> {
-        base_list(fieldname, ctx)
-    }
-}
-
-/// India's Address.
-pub struct IndianAddress;
-
-impl Model for IndianAddress {
-    fn formulas(&self) -> Vec<Formula> {
-        vec![
-            address_display(),
-            Formula {
-                fieldname: "pos",
-                depends_on: Some(&["state"]),
-                formula: |ctx, _| {
-                    let state = text(ctx.doc, "state").unwrap_or_default();
-                    let pos = if CODE_STATE_MAP.iter().any(|(_, s)| *s == state) {
-                        state
-                    } else {
-                        ""
-                    };
-                    Ok(Some(DocValue::Text(pos.to_owned()).into()))
-                },
-            },
-        ]
-    }
-
-    fn list(&self, fieldname: &str, ctx: Option<&DocContext<'_>>) -> Option<Vec<SelectOption>> {
-        if fieldname == "pos" {
-            return Some(options(indian_states()));
-        }
         base_list(fieldname, ctx)
     }
 }

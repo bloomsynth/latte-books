@@ -1,7 +1,13 @@
+//! Create Demo, which makes an Indian company: its GST taxes come from the India module.
+
 use latte_db::{DocValue, GetAllOptions};
 
-use super::*;
-use crate::setup_tests::TempFile;
+use latte_core::Fyo;
+use latte_core::dummy::setup_dummy_instance;
+
+mod common;
+
+use common::TempFile;
 
 fn count(fyo: &Fyo, schema_name: &str) -> usize {
     let options = GetAllOptions {
@@ -25,6 +31,7 @@ fn sum(fyo: &Fyo, column: &str) -> f64 {
 
 #[test]
 fn the_demo_company_has_a_year_of_balanced_books() {
+    latte_regional::install();
     let file = TempFile::new("demo");
     let mut rng = fastrand::Rng::with_seed(7);
     let mut stages = Vec::new();
@@ -86,13 +93,13 @@ fn the_demo_company_has_a_year_of_balanced_books() {
     let Some(DocValue::Date(end)) = fiscal_year_end else {
         panic!("no fiscal year end");
     };
-    let end = crate::fyo::format::local_date(end);
+    let end = latte_core::fyo::format::local_date(end);
     assert_eq!((end.month(), end.day()), (3, 31));
     assert_eq!(
         fyo.get_value("PrintSettings", None, "color"),
         Some(DocValue::Text("#F687B3".into()))
     );
-    assert!(crate::fyo::model::helpers::is_truthy(
+    assert!(latte_core::fyo::model::helpers::is_truthy(
         fyo.get_value("SystemSettings", None, "hideGetStarted")
             .as_ref()
     ));

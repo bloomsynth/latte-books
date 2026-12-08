@@ -15,12 +15,12 @@
 use latte_db::pesa::Money;
 use latte_db::{DocValue, DocValueMap};
 
-use crate::Error;
-use crate::fyo::Fyo;
-use crate::fyo::model::doc::Doc;
-use crate::models::base_models::address::CODE_STATE_MAP;
-use crate::models::base_models::invoice::{exchange_rate, tax_base};
-use crate::models::helpers::text;
+use latte_core::Error;
+use latte_core::fyo::Fyo;
+use latte_core::fyo::model::doc::Doc;
+use latte_core::models::base_models::address::CODE_STATE_MAP;
+use latte_core::models::base_models::invoice::{exchange_rate, tax_base};
+use latte_core::models::helpers::text;
 
 /// The GST accounts, each with the RCM account its reverse charge is owed on.
 pub const ACCOUNTS: [(&str, &str); 3] = [

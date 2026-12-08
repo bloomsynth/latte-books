@@ -4176,8 +4176,14 @@ dependencies = [
 name = "latte-regional"
 version = "0.1.0-beta.9"
 dependencies = [
+ "fastrand",
+ "indexmap",
+ "jiff",
  "latte-core",
  "latte-db",
+ "latte-schema",
+ "latte-templates",
+ "serde_json",
 ]
 
 [[package]]

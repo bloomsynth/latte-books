@@ -14,7 +14,6 @@
 pub mod account_report;
 pub mod balance_sheet;
 pub mod general_ledger;
-pub mod gstr;
 pub mod ledger_report;
 pub mod profit_and_loss;
 pub mod stock;
@@ -88,7 +87,7 @@ pub struct Column {
 }
 
 impl Column {
-    fn new(label: impl Into<String>, fieldname: &str, align: Align, width: f64) -> Self {
+    pub fn new(label: impl Into<String>, fieldname: &str, align: Align, width: f64) -> Self {
         Self {
             label: label.into(),
             fieldname: fieldname.to_owned(),
@@ -126,7 +125,7 @@ pub struct Filter {
 }
 
 impl Filter {
-    fn new(fieldname: &str, label: &str, kind: FilterKind) -> Self {
+    pub fn new(fieldname: &str, label: &str, kind: FilterKind) -> Self {
         Self {
             fieldname: fieldname.to_owned(),
             label: label.to_owned(),
@@ -135,7 +134,7 @@ impl Filter {
         }
     }
 
-    fn required(mut self) -> Self {
+    pub fn required(mut self) -> Self {
         self.required = true;
         self
     }
@@ -152,11 +151,11 @@ pub enum FilterValue {
 }
 
 impl FilterValue {
-    fn text(value: Option<&str>) -> Self {
+    pub fn text(value: Option<&str>) -> Self {
         value.map_or(Self::Null, |value| Self::Text(value.to_owned()))
     }
 
-    fn date(value: Option<Date>) -> Self {
+    pub fn date(value: Option<Date>) -> Self {
         value.map_or(Self::Null, Self::Date)
     }
 }
@@ -167,6 +166,10 @@ pub trait Report {
     fn title(&self) -> &'static str;
     /// `reportName`, used in its route and the export's file name.
     fn report_name(&self) -> &'static str;
+    /// `usePagination`: whether its rows come a page at a time, as the ledgers' do.
+    fn paginated(&self) -> bool {
+        false
+    }
     /// `getFilters`.
     fn filters(&self, fyo: &Fyo) -> Vec<Filter>;
     /// A filter's value (`report[fieldname]`).
@@ -333,20 +336,47 @@ pub fn get_report(report_name: &str) -> Option<Box<dyn Report>> {
         "trial-balance" => Box::new(trial_balance::TrialBalance::default()),
         "stock-ledger" => Box::new(stock_ledger::StockLedger::default()),
         "stock-balance" => Box::new(stock_balance::StockBalance::default()),
-        "gstr-1" => Box::new(gstr::Gstr::new()),
-        "gstr-3b" => Box::new(gstr::Gstr3b::new()),
         _ => return None,
     })
 }
 
+/// A report by its `reportName`: core's, or one of the company's country's, whether or not
+/// the company has it ([`unavailable`] says).
+pub fn find_report(fyo: &Fyo, report_name: &str) -> Option<Box<dyn Report>> {
+    get_report(report_name).or_else(|| {
+        let reports = fyo.region().reports()?;
+        let report = reports.reports.iter().find(|r| r.name == report_name)?;
+        Some((report.make)())
+    })
+}
+
+/// The reports the company has, as `(reportName, title)`: core's in Books' order, then its
+/// country's when it has them.
+pub fn report_list(fyo: &Fyo) -> Vec<(&'static str, &'static str)> {
+    let mut list = REPORTS.to_vec();
+    if let Some(reports) = fyo.region().reports()
+        && (reports.shown)(fyo)
+    {
+        list.extend(reports.reports.iter().map(|r| (r.name, r.title)));
+    }
+    list
+}
+
+/// Why the company can't run a report of its country's, such as a GST return without a
+/// GSTIN; `None` when it can, or the report isn't its country's.
+pub fn unavailable(fyo: &Fyo, report_name: &str) -> Option<String> {
+    let reports = fyo.region().reports()?;
+    let is_regional = reports.reports.iter().any(|r| r.name == report_name);
+    (is_regional && !(reports.shown)(fyo))
+        .then(|| format!("{report_name} {}", reports.hidden_reason))
+}
+
 /// The reports Latte has, as `(reportName, title)`, in Books' order.
-pub const REPORTS: [(&str, &str); 8] = [
+pub const REPORTS: [(&str, &str); 6] = [
     ("general-ledger", "General Ledger"),
     ("profit-and-loss", "Profit And Loss"),
     ("balance-sheet", "Balance Sheet"),
     ("trial-balance", "Trial Balance"),
     ("stock-ledger", "Stock Ledger"),
     ("stock-balance", "Stock Balance"),
-    ("gstr-1", "GSTR1"),
-    ("gstr-3b", "GSTR3B"),
 ];

@@ -42,9 +42,9 @@ fn every_vendored_schema_is_loaded() {
     let mut files = Vec::new();
     json_files(&dir, &mut files);
 
+    // Books' regional schemas are the country modules' (latte-regional checks them).
     let mut listed: Vec<&str> = [sources::CORE, sources::META, sources::APP]
         .into_iter()
-        .chain(["in", "ch"].map(sources::regional))
         .flatten()
         .map(|(path, _)| *path)
         .collect();
@@ -58,7 +58,7 @@ fn every_vendored_schema_is_loaded() {
                 .to_string_lossy()
                 .replace('\\', "/")
         })
-        .filter(|p| !p.starts_with("tests/"))
+        .filter(|p| !p.starts_with("tests/") && !p.starts_with("regional/"))
         .collect();
     on_disk.sort();
 
@@ -238,72 +238,6 @@ fn remove_fields_removes_them() {
         assert!(quote.field(name).is_none(), "{name}");
     }
     assert!(schemas["SalesInvoice"].field("account").is_some());
-}
-
-#[test]
-fn regional_schemas_override_app_schemas() {
-    let plain = get_schemas("-", &[]).unwrap();
-    let india = get_schemas("in", &[]).unwrap();
-    let swiss = get_schemas("ch", &[]).unwrap();
-
-    assert!(plain["Party"].field("taxId").is_some());
-    assert!(plain["Party"].field("gstin").is_none());
-    assert!(india["Party"].field("taxId").is_none());
-    assert!(india["Party"].field("gstin").is_some());
-    assert!(
-        india["Party"]
-            .quick_edit_fields
-            .as_ref()
-            .unwrap()
-            .contains(&"gstin".to_owned())
-    );
-
-    assert!(india["Address"].field("pos").is_some());
-    assert!(india["AccountingSettings"].field("gstin").is_some());
-    assert!(swiss["AccountingSettings"].field("taxId").is_some());
-    assert!(swiss["Party"].field("gstin").is_none());
-}
-
-#[test]
-fn indias_gst_settings_are_on_a_gst_tab() {
-    let india = get_schemas("in", &[]).unwrap();
-    let settings = &india["AccountingSettings"];
-    let gstin = settings.field("gstin").unwrap();
-    assert_eq!(gstin.label.as_deref(), Some("GSTIN"));
-    assert_eq!(gstin.tab.as_deref(), Some("GST"));
-    let filing = settings.field("gstReturnFiling").unwrap();
-    assert_eq!(filing.tab.as_deref(), Some("GST"));
-    assert_eq!(filing.default, Some(RawValue::Text("Monthly".into())));
-    let options: Vec<(&str, &str)> = filing
-        .options
-        .as_ref()
-        .unwrap()
-        .iter()
-        .map(|o| (o.value.as_str(), o.label.as_str()))
-        .collect();
-    assert_eq!(
-        options,
-        [("Monthly", "Monthly"), ("Quarterly", "Quarterly (QRMP)")]
-    );
-    // Books' own keys of the schema stay.
-    assert!(
-        settings
-            .quick_edit_fields
-            .as_ref()
-            .unwrap()
-            .contains(&"gstin".to_owned())
-    );
-    // The other fields keep their tab.
-    assert_eq!(settings.field("companyName").unwrap().tab, None);
-
-    for country in ["-", "ch"] {
-        let schemas = get_schemas(country, &[]).unwrap();
-        assert!(
-            schemas["AccountingSettings"]
-                .field("gstReturnFiling")
-                .is_none()
-        );
-    }
 }
 
 fn custom(parent: &str, fieldname: &str) -> RawCustomField {

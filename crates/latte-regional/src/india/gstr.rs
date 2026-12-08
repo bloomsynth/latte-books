@@ -47,14 +47,14 @@ use latte_db::{
     GetAllOptions, QueryFilter,
 };
 
-use crate::Error;
-use crate::fyo::Fyo;
-use crate::fyo::format::{Formatter, local_date};
-use crate::fyo::model::helpers::{is_truthy, js_number_string};
-use crate::models::base_models::address::CODE_STATE_MAP;
-use crate::models::helpers::single_text;
-use crate::reports::stock_ledger::{date_filter, text_filter};
-use crate::reports::{
+use latte_core::Error;
+use latte_core::fyo::Fyo;
+use latte_core::fyo::format::{Formatter, local_date};
+use latte_core::fyo::model::helpers::{is_truthy, js_number_string};
+use latte_core::models::base_models::address::CODE_STATE_MAP;
+use latte_core::models::helpers::single_text;
+use latte_core::reports::stock_ledger::{date_filter, text_filter};
+use latte_core::reports::{
     Align, Column, Filter, FilterKind, FilterValue, RawValue, Report, ReportCell, ReportRow,
 };
 
@@ -609,6 +609,10 @@ impl Report for Gstr {
 
     fn report_name(&self) -> &'static str {
         "gstr-1"
+    }
+
+    fn paginated(&self) -> bool {
+        true
     }
 
     fn filters(&self, fyo: &Fyo) -> Vec<Filter> {

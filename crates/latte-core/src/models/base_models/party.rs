@@ -1,6 +1,5 @@
-// Port of models/baseModels/Party/Party.ts @ v0.36.0, and of
-// models/regionalModels/in/Party.ts, India's, which clears the GSTIN of a party that
-// isn't a regular registered one and hides the GSTIN and loyalty fields.
+// Port of models/baseModels/Party/Party.ts @ v0.36.0. India's, in
+// models/regionalModels/in/Party.ts, is in latte-regional.
 // `updateLoyaltyPoints` is in loyalty.rs.
 //
 // Not ported yet, as the UI needs them: `filters`, `getListViewSettings` and `getActions`.
@@ -12,7 +11,7 @@ use crate::fyo::Fyo;
 use crate::fyo::model::doc::Doc;
 use crate::fyo::model::helpers::is_truthy;
 use crate::fyo::model::types::{DocContext, Formula, Model};
-use crate::models::helpers::{one_of, query, single_is_truthy, single_value, text};
+use crate::models::helpers::{one_of, query, single_value, text};
 
 pub struct Party;
 
@@ -150,59 +149,6 @@ impl Model for Party {
 
     fn after_sync(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {
         set_lead_status(doc, fyo, "Converted")
-    }
-}
-
-/// India's Party.
-pub struct IndianParty;
-
-impl Model for IndianParty {
-    fn link_filters(&self, fieldname: &str, ctx: &DocContext<'_>) -> Option<QueryFilter> {
-        Party.link_filters(fieldname, ctx)
-    }
-
-    fn formulas(&self) -> Vec<Formula> {
-        Party.formulas()
-    }
-
-    fn validate_field(
-        &self,
-        fieldname: &str,
-        value: &DocValue,
-        ctx: &DocContext<'_>,
-    ) -> Result<(), Error> {
-        Party.validate_field(fieldname, value, ctx)
-    }
-
-    fn hidden(&self, fieldname: &str, ctx: &DocContext<'_>) -> Option<bool> {
-        let role = text(ctx.doc, "role");
-        match fieldname {
-            "gstin" => Some(text(ctx.doc, "gstType") != Some("Registered Regular")),
-            "loyaltyProgram" => Some(
-                !single_is_truthy(ctx.fyo, "AccountingSettings", "enableLoyaltyProgram")
-                    || role == Some("Supplier"),
-            ),
-            "loyaltyPoints" => {
-                Some(!is_truthy(ctx.doc.get("loyaltyProgram")) || role == Some("Supplier"))
-            }
-            _ => None,
-        }
-    }
-
-    fn before_sync(&self, doc: &mut Doc, _fyo: &mut Fyo) -> Result<(), Error> {
-        let has_gstin = text(doc, "gstin").is_some_and(|gstin| !gstin.is_empty());
-        if has_gstin && text(doc, "gstType") != Some("Registered Regular") {
-            doc.set_value("gstin", DocValue::Text(String::new()));
-        }
-        Ok(())
-    }
-
-    fn after_delete(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {
-        Party.after_delete(doc, fyo)
-    }
-
-    fn after_sync(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {
-        Party.after_sync(doc, fyo)
     }
 }
 

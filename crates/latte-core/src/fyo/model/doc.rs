@@ -732,7 +732,7 @@ impl Doc {
 
     /// A saved document with its computed values, loaded without the `change` hook that
     /// `load` runs, so a formula, which can't write to the file, can read one.
-    pub(crate) fn read(fyo: &Fyo, schema_name: &str, name: &str) -> Result<Doc, Error> {
+    pub fn read(fyo: &Fyo, schema_name: &str, name: &str) -> Result<Doc, Error> {
         let data = fyo.db.get_doc(schema_name, name)?;
         let mut doc = fyo.new_doc(schema_name, data, false)?;
         doc.set_computed_values_from_formulas(fyo)?;

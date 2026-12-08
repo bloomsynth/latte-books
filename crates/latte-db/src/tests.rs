@@ -135,7 +135,8 @@ fn opens_only_files_from_books_0_36_0() {
 fn reads_country_and_money_settings() {
     let db = open(company());
     assert_eq!(db.country_code(), "in");
-    assert!(db.schema_map()["Party"].field("gstin").is_some());
+    // India's own fields, such as the GSTIN, come from its country module
+    // (latte-regional's tests).
     let pesa = db.pesa();
     assert_eq!(
         (pesa.precision, pesa.display, pesa.currency.as_str()),

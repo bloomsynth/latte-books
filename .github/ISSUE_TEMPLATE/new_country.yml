@@ -1,0 +1,31 @@
+name: New country
+description: Propose a country module, or offer to check one's tax as someone who knows it.
+labels: [country]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A country's tax fields, rules and reports live in a module of their own: see [docs/REGIONS.md](https://github.com/bloomsynth/latte-books/blob/main/docs/REGIONS.md).
+  - type: input
+    id: country
+    attributes:
+      label: Country
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this?
+      options:
+        - I'd like a module for this country
+        - I'll build the module
+        - I know this country's tax and can check a module
+    validations:
+      required: true
+  - type: textarea
+    id: needs
+    attributes:
+      label: What the country needs
+      description: The tax registration numbers, tax rates, returns or reports, and anything a printed invoice must show. Links to the tax authority's pages help.
+    validations:
+      required: true
