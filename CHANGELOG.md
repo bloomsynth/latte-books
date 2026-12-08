@@ -17,6 +17,18 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.9] - 2026-12-08
+
+Create Demo and setting up a new company now take seconds, and big books stay quick.
+
+### Improvements
+
+- **Faster Create Demo and new companies.** The demo company is ready in a few seconds
+  instead of many minutes, and a new company is set up almost at once. If either fails
+  part way, no half-made company file is left behind.
+- **Faster with large books.** Opening, saving, submitting and cancelling entries no
+  longer slows down as your books grow.
+
 ## [0.1.0-beta.8] - 2026-11-27
 
 Your AI assistant can now save invoices, other entries and reports as PDFs, and help with
