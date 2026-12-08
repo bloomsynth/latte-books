@@ -104,6 +104,7 @@ impl DatabaseCore {
     /// Port of `#createTable`, as knex writes it for SQLite. Migrating a file isn't ported
     /// yet; this is for new files.
     pub fn create_table(&self, schema_name: &str) -> Result<(), Error> {
+        self.forget_reads();
         let schema = self.schema(schema_name)?;
         let mut columns = Vec::new();
         let mut foreign_keys = Vec::new();
@@ -153,6 +154,7 @@ impl DatabaseCore {
     /// no foreign key. A required custom field is only `not null` if it has a default, as
     /// SQLite can't add a `not null` column without one.
     pub fn add_custom_field_columns(&self) -> Result<(), Error> {
+        self.forget_reads();
         for schema in self.schema_map.values().filter(|s| !s.is_single) {
             let custom: Vec<_> = schema
                 .fields
@@ -202,7 +204,7 @@ impl DatabaseCore {
         schema_name: &str,
         field_value_map: &mut FieldValueMap,
     ) -> Result<(), Error> {
-        self.write(|core, log| {
+        self.write(schema_name, |core, log| {
             if core.schema(schema_name)?.is_single {
                 core.update_single_values(schema_name, field_value_map, log)?;
             } else {
@@ -219,7 +221,7 @@ impl DatabaseCore {
         schema_name: &str,
         field_value_map: &mut FieldValueMap,
     ) -> Result<(), Error> {
-        self.write(|core, log| {
+        self.write(schema_name, |core, log| {
             let name = name_of(field_value_map).unwrap_or_default().to_owned();
             let previous = core.edit_log_snapshot(schema_name, &name)?;
             if core.schema(schema_name)?.is_single {
@@ -248,7 +250,8 @@ impl DatabaseCore {
     /// Deletes a document and its child rows. For a single, `name` is the fieldname of the
     /// one value to delete, as in Books.
     pub fn delete(&mut self, schema_name: &str, name: &str) -> Result<(), Error> {
-        self.write(|core, log| {
+        self.last_inserted.borrow_mut().clear();
+        self.write(schema_name, |core, log| {
             if core.schema(schema_name)?.is_single {
                 let deleted = core.conn.execute(
                     "delete from `SingleValue` where `parent` = ? and `fieldname` = ?",
@@ -292,7 +295,10 @@ impl DatabaseCore {
     /// Deletes the rows that match `filters`, without their child rows, and returns how many
     /// there were.
     pub fn delete_all(&mut self, schema_name: &str, filters: &QueryFilter) -> Result<usize, Error> {
-        self.write(|core, log| core.delete_where(schema_name, filters, log))
+        self.last_inserted.borrow_mut().clear();
+        self.write(schema_name, |core, log| {
+            core.delete_where(schema_name, filters, log)
+        })
     }
 
     /// Renames a document. As in Books, child rows keep the old parent name; links follow
@@ -303,7 +309,9 @@ impl DatabaseCore {
         old_name: &str,
         new_name: &str,
     ) -> Result<(), Error> {
-        self.write(|core, log| {
+        // Links to it change too, through the foreign keys' `on update CASCADE`.
+        self.forget_reads();
+        self.write(schema_name, |core, log| {
             let previous = core.edit_log_snapshot(schema_name, old_name)?;
             let renamed = core.conn.execute(
                 &format!(
@@ -333,6 +341,20 @@ impl DatabaseCore {
     /// `getLastInserted` in Books' bespoke queries: the largest name read as a number, for
     /// schemas named by `autoincrement`.
     pub fn get_last_inserted(&self, schema_name: &str) -> Result<i64, Error> {
+        let in_transaction = !self.conn.is_autocommit();
+        if in_transaction && let Some(last) = self.last_inserted.borrow().get(schema_name) {
+            return Ok(*last);
+        }
+        let last = self.read_last_inserted(schema_name)?;
+        if in_transaction {
+            self.last_inserted
+                .borrow_mut()
+                .insert(schema_name.to_owned(), last);
+        }
+        Ok(last)
+    }
+
+    fn read_last_inserted(&self, schema_name: &str) -> Result<i64, Error> {
         let rows = self.query(
             &format!(
                 "select cast(name as int) as num from {} order by num desc limit 1",
@@ -347,9 +369,11 @@ impl DatabaseCore {
         })
     }
 
-    /// Runs one write in a transaction and logs its changes.
+    /// Runs one write to `schema_name` (with its child rows) in a transaction and logs its
+    /// changes.
     fn write<T>(
         &mut self,
+        schema_name: &str,
         f: impl FnOnce(&Self, &mut ChangeLog) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let Some(device) = self.device.clone() else {
@@ -364,6 +388,7 @@ impl DatabaseCore {
             edits: Vec::new(),
         };
 
+        self.forget_schema(schema_name);
         // A savepoint rather than a transaction, so that a write can run inside `atomic`.
         self.begin_atomic()?;
         let result = f(self, &mut log).and_then(|result| {
@@ -387,6 +412,9 @@ impl DatabaseCore {
     /// [`commit_atomic`](Self::commit_atomic) or [`rollback_atomic`](Self::rollback_atomic),
     /// nothing written reaches the file. They nest. Not in Books.
     pub fn begin_atomic(&self) -> Result<(), Error> {
+        if self.conn.is_autocommit() {
+            self.forget_reads();
+        }
         self.conn.execute_batch("savepoint `latte_atomic`")?;
         Ok(())
     }
@@ -394,12 +422,16 @@ impl DatabaseCore {
     /// Keeps what was written since the matching [`begin_atomic`](Self::begin_atomic).
     pub fn commit_atomic(&self) -> Result<(), Error> {
         self.conn.execute_batch("release `latte_atomic`")?;
+        if self.conn.is_autocommit() {
+            self.forget_reads();
+        }
         Ok(())
     }
 
     /// Undoes what was written since the matching [`begin_atomic`](Self::begin_atomic).
     /// Best effort: if even this fails, SQLite undoes the open writes when the file closes.
     pub fn rollback_atomic(&self) {
+        self.forget_reads();
         let _ = self
             .conn
             .execute_batch("rollback to `latte_atomic`; release `latte_atomic`");
@@ -451,6 +483,17 @@ impl DatabaseCore {
             .map(|f| (*f).to_owned())
             .collect();
         let name = name_of(field_value_map).unwrap_or_default();
+        let mut last_inserted = self.last_inserted.borrow_mut();
+        if let Some(last) = last_inserted.get_mut(schema_name) {
+            // As `cast(name as int)` reads it; any other name, and it is read again.
+            match name.parse::<i64>() {
+                Ok(number) => *last = (*last).max(number),
+                Err(_) => {
+                    last_inserted.remove(schema_name);
+                }
+            }
+        }
+        drop(last_inserted);
         log.push(Change::new(schema_name, name, Operation::Insert).with_fields(written));
         Ok(())
     }

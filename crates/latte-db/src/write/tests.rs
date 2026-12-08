@@ -831,3 +831,80 @@ fn the_edit_log_cant_be_changed_and_undone_writes_leave_nothing() {
     }
     assert_eq!(edits(&db, "JournalEntry", "JV-1001").len(), 1);
 }
+
+#[test]
+fn reads_kept_in_a_transaction_follow_every_write() {
+    let mut db = company();
+    db.insert(
+        "JournalEntry",
+        &journal_entry("JV-1001", &[("r1:Cash", "100", "0")]),
+    )
+    .unwrap();
+    let value = |db: &Database, schema: &str, name: &str, field: &str| {
+        db.get_value(schema, name, field).unwrap()
+    };
+    let rows = |db: &Database| match db.get_doc("JournalEntry", "JV-1001").unwrap()["accounts"] {
+        DocValue::Table(ref rows) => rows.len(),
+        _ => 0,
+    };
+
+    // Outside a transaction nothing is kept, so a change made elsewhere is seen at once.
+    assert_eq!(
+        value(&db, "Account", "Cash", "rootType"),
+        Some(text("Asset"))
+    );
+    db.core()
+        .connection()
+        .execute(
+            "update Account set rootType = 'Income' where name = 'Cash'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        value(&db, "Account", "Cash", "rootType"),
+        Some(text("Income"))
+    );
+
+    db.begin_atomic().unwrap();
+    assert_eq!(rows(&db), 1);
+    assert_eq!(
+        value(&db, "JournalEntryAccount", "r1", "account"),
+        Some(text("Cash"))
+    );
+
+    // A write to a document, or to its rows, is seen.
+    db.update(
+        "Account",
+        &doc(&[("name", text("Cash")), ("rootType", text("Asset"))]),
+    )
+    .unwrap();
+    assert_eq!(
+        value(&db, "Account", "Cash", "rootType"),
+        Some(text("Asset"))
+    );
+    let two_rows = journal_entry(
+        "JV-1001",
+        &[("r1:Cash", "100", "0"), ("r2:Sales", "0", "100")],
+    );
+    db.update("JournalEntry", &two_rows).unwrap();
+    assert_eq!(rows(&db), 2);
+
+    // A rename reaches the rows that link to it.
+    db.rename("Account", "Cash", "Bank").unwrap();
+    assert_eq!(
+        value(&db, "JournalEntryAccount", "r1", "account"),
+        Some(text("Bank"))
+    );
+
+    // Undone writes are undone in what is read too.
+    db.rollback_atomic();
+    assert_eq!(rows(&db), 1);
+    assert_eq!(
+        value(&db, "JournalEntryAccount", "r1", "account"),
+        Some(text("Cash"))
+    );
+    assert_eq!(
+        value(&db, "Account", "Cash", "rootType"),
+        Some(text("Income"))
+    );
+}
