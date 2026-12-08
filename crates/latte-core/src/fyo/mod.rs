@@ -20,6 +20,7 @@ use latte_schema::{Naming, Schema};
 use crate::Error;
 use crate::fyo::model::doc::Doc;
 use crate::fyo::model::types::{BaseModel, Model};
+use crate::region::Region;
 
 /// `DEFAULT_USER` in fyo/utils/consts.ts.
 pub const DEFAULT_USER: &str = "Admin";
@@ -31,6 +32,8 @@ pub struct Fyo {
     pub db: Database,
     schemas: HashMap<String, Arc<Schema>>,
     models: HashMap<String, Arc<dyn Model>>,
+    /// The company's country module, found by its `countryCode`.
+    region: Arc<dyn Region>,
     /// `fyo.auth.session.user`.
     user: String,
     temporary_name_counters: RefCell<HashMap<String, u32>>,
@@ -46,10 +49,12 @@ impl Fyo {
             .iter()
             .map(|(name, schema)| (name.clone(), Arc::new(schema.clone())))
             .collect();
+        let region = crate::region::region(db.country_code());
         let mut fyo = Self {
             db,
             schemas,
             models: HashMap::new(),
+            region,
             user: String::new(),
             temporary_name_counters: RefCell::new(HashMap::new()),
         };
@@ -99,6 +104,12 @@ impl Fyo {
                 Err(e)
             }
         }
+    }
+
+    /// The company's country module ([`NoRegion`](crate::region::NoRegion) when its
+    /// country has none).
+    pub fn region(&self) -> &dyn Region {
+        self.region.as_ref()
     }
 
     /// The signed-in user, who is written as `createdBy` and `modifiedBy`.

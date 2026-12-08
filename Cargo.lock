@@ -4086,6 +4086,7 @@ dependencies = [
  "gpui-kit",
  "latte-core",
  "latte-print",
+ "latte-regional",
  "latte-ui",
 ]
 
@@ -4133,6 +4134,7 @@ dependencies = [
  "latte-db",
  "latte-i18n",
  "latte-print",
+ "latte-regional",
  "latte-schema",
  "latte-templates",
  "serde_json",
@@ -4175,6 +4177,7 @@ name = "latte-regional"
 version = "0.1.0-beta.9"
 dependencies = [
  "latte-core",
+ "latte-db",
 ]
 
 [[package]]

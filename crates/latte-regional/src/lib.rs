@@ -1,3 +1,49 @@
 //! Country-specific fields, rules and reports.
 //!
 //! Port of `regional/` and `schemas/regional/` @ v0.36.0: `in` (GST, GSTR-1/2) and `ch`.
+//! Each country is a folder here with a [`Region`] of its own. Core reaches them only
+//! through that trait, once a program has called [`install`].
+//!
+//! The countries' code still lives in `latte-core` and `latte-schema` and moves here a
+//! piece at a time (docs/PLAN.md, "Country modules").
+
+mod india;
+mod switzerland;
+
+use std::sync::Arc;
+
+use latte_core::region::Region;
+
+/// The region of a country code, or `None` for a country without a module.
+pub fn region(country_code: &str) -> Option<Arc<dyn Region>> {
+    match country_code {
+        "in" => Some(Arc::new(india::India)),
+        "ch" => Some(Arc::new(switzerland::Switzerland)),
+        _ => None,
+    }
+}
+
+/// Lets core find the countries here. Each program calls it once, before opening a file.
+pub fn install() {
+    latte_core::region::install(region);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_each_country_by_its_code() {
+        for code in ["in", "ch"] {
+            assert_eq!(region(code).map(|r| r.code()), Some(code));
+        }
+        assert!(region("").is_none());
+        assert!(region("fr").is_none());
+    }
+
+    #[test]
+    fn the_ported_countries_are_verified() {
+        assert!(region("in").is_some_and(|r| r.verified()));
+        assert!(region("ch").is_some_and(|r| r.verified()));
+    }
+}

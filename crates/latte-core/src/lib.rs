@@ -9,6 +9,7 @@ pub mod fyo;
 pub mod importer;
 pub mod models;
 pub mod pos;
+pub mod region;
 pub mod reports;
 pub mod setup;
 pub mod views;

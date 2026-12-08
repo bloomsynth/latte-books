@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 latte-core.workspace = true
+
+[dev-dependencies]
+latte-db.workspace = true
