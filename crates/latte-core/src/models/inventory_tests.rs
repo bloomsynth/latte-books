@@ -799,6 +799,17 @@ fn a_discount_after_tax_keeps_the_tax_and_carries_to_the_shipment() {
     let (_file, mut fyo) = inventory();
     let values = map([("enableDiscounting", DocValue::Bool(true))]);
     fyo.db.update("AccountingSettings", &values).unwrap();
+    // India's GST-18, which the India module makes at setup and core's tests don't install.
+    let details = ["CGST", "SGST"]
+        .map(|account| map([("account", text(account)), ("rate", DocValue::Number(9.0))]));
+    let values = map([
+        ("name", text("GST-18")),
+        ("details", DocValue::Table(details.to_vec())),
+    ]);
+    fyo.get_new_doc("Tax", values)
+        .unwrap()
+        .sync(&mut fyo)
+        .unwrap();
     let mut receipt = transfer(&mut fyo, "PurchaseReceipt", "2026-01-01", 10.0);
     submit(&mut fyo, &mut receipt);
 

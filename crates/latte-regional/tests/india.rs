@@ -7,7 +7,7 @@ use jiff::tz::TimeZone;
 use latte_db::DocValue;
 use serde_json::{Value, json};
 
-use common::{TempFile, indian_company, map, money, posting, postings, text};
+use common::{TempFile, count, indian_company, map, money, posting, postings, setting, text};
 use latte_core::fyo::format::Formatter;
 use latte_core::fyo::model::types::DocContext;
 use latte_core::models::base_models::invoice::get_return_doc;
@@ -1199,4 +1199,78 @@ fn gstr_3b_sums_up_sales_the_reverse_charge_and_the_credit() {
         report.file_name(&fyo).as_deref(),
         Some("GSTR3B_29AABCA1234A1Z5_122026")
     );
+}
+
+#[test]
+fn setting_up_an_indian_company_makes_what_books_makes() {
+    let file = TempFile::new("india");
+    let fyo = indian_company(&file);
+
+    // And the reverse charge accounts and templates, which Books has not.
+    assert_eq!(count(&fyo, "Account"), 82);
+    assert_eq!(
+        fyo.db
+            .get_doc("Account", "Acme Bank")
+            .unwrap()
+            .get("parentAccount"),
+        Some(&DocValue::Text("Bank Accounts".into()))
+    );
+    // Books' 18, and GST-40 and IGST-40.
+    assert_eq!(count(&fyo, "Tax"), 24);
+    assert_eq!(count(&fyo, "TaxDetail"), 41);
+    assert!(fyo.db.exists("Tax", Some("GST-40")).unwrap());
+    assert!(fyo.db.exists("Tax", Some("IGST-40")).unwrap());
+    assert_eq!(count(&fyo, "Currency"), 147);
+    assert_eq!(count(&fyo, "UOM"), 6);
+    assert_eq!(count(&fyo, "PaymentMethod"), 3);
+    assert_eq!(count(&fyo, "PatchRun"), 9);
+    assert_eq!(count(&fyo, "NumberSeries"), 9);
+    assert_eq!(count(&fyo, "Location"), 1);
+
+    let text = |value: &str| Some(text(value));
+    assert_eq!(setting(&fyo, "SystemSettings", "version"), text("0.36.0"));
+    assert_eq!(setting(&fyo, "SystemSettings", "countryCode"), text("in"));
+    assert_eq!(setting(&fyo, "SystemSettings", "locale"), text("en-IN"));
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "companyName"),
+        text("Acme")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "discountAccount"),
+        text("Discounts")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "writeOffAccount"),
+        text("Write Off")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "roundOffAccount"),
+        text("Rounded Off")
+    );
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "setupComplete"),
+        Some(DocValue::Bool(true))
+    );
+    assert_eq!(
+        setting(&fyo, "Defaults", "salesInvoiceNumberSeries"),
+        text("SINV-")
+    );
+    assert_eq!(
+        setting(&fyo, "InventorySettings", "stockInHand"),
+        text("Stock In Hand")
+    );
+    assert_eq!(
+        setting(&fyo, "InventorySettings", "defaultLocation"),
+        text("Stores")
+    );
+    // Links to what doesn't exist yet are dropped, as Books does.
+    assert_eq!(setting(&fyo, "POSSettings", "cashAccount"), None);
+    assert_eq!(setting(&fyo, "POSSettings", "posUI"), text("Classic"));
+
+    let fiscal_year_start = fyo.db.core().connection().query_row(
+        "select value from SingleValue where fieldname = 'fiscalYearStart'",
+        [],
+        |r| r.get::<_, String>(0),
+    );
+    assert_eq!(fiscal_year_start.unwrap(), "2026-04-01");
 }

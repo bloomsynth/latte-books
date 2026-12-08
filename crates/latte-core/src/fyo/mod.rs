@@ -113,8 +113,8 @@ impl Fyo {
 
     /// The company's country module ([`NoRegion`](crate::region::NoRegion) when its
     /// country has none).
-    pub fn region(&self) -> &dyn Region {
-        self.region.as_ref()
+    pub fn region(&self) -> Arc<dyn Region> {
+        Arc::clone(&self.region)
     }
 
     /// The signed-in user, who is written as `createdBy` and `modifiedBy`.

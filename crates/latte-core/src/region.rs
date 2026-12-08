@@ -11,7 +11,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use crate::Model;
+use crate::{Error, Fyo, Model};
 
 /// What one country adds: its fields, rules, setup records and reports.
 pub trait Region: Send + Sync {
@@ -28,6 +28,13 @@ pub trait Region: Send + Sync {
     /// app's models of the same name (`DocHandler.registerModels`).
     fn models(&self) -> Vec<(&'static str, Arc<dyn Model>)> {
         Vec::new()
+    }
+
+    /// `createRegionalRecords`: what a new company of the country starts with, such as
+    /// India's GST taxes. Runs at the end of setup, after the chart of accounts is made,
+    /// in setup's transaction.
+    fn setup(&self, _fyo: &mut Fyo) -> Result<(), Error> {
+        Ok(())
     }
 }
 

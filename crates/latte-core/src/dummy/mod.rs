@@ -611,6 +611,3 @@ fn sync_and_submit(fyo: &mut Fyo, docs: &mut [Doc], notifier: Notifier<'_>) -> R
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

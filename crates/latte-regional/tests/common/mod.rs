@@ -94,3 +94,17 @@ pub fn postings(fyo: &Fyo, name: &str) -> Vec<(String, String, String)> {
 pub fn posting(account: &str, debit: &str, credit: &str) -> (String, String, String) {
     (account.to_owned(), debit.to_owned(), credit.to_owned())
 }
+
+/// The number of rows in a table.
+pub fn count(fyo: &Fyo, table: &str) -> i64 {
+    fyo.db
+        .core()
+        .connection()
+        .query_row(&format!("select count(*) from `{table}`"), [], |r| r.get(0))
+        .unwrap()
+}
+
+/// A setting's value.
+pub fn setting(fyo: &Fyo, schema_name: &str, fieldname: &str) -> Option<DocValue> {
+    fyo.get_value(schema_name, None, fieldname)
+}
