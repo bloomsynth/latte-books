@@ -242,7 +242,15 @@ impl SettingsPage {
             .p_4()
             .gap_2()
             .border_t_1()
-            .border_color(gray(200));
+            .border_color(gray(200))
+            .when(!s.fyo.region().verified(), |d| {
+                d.child(
+                    div()
+                        .text_12()
+                        .text_color(gray(600))
+                        .child(t(latte_core::region::UNVERIFIED)),
+                )
+            });
         for (i, section) in tab.sections.into_iter().enumerate() {
             panel = panel
                 .child(

@@ -170,6 +170,19 @@ pub fn install(resolver: Resolver) {
     let _ = RESOLVER.set(resolver);
 }
 
+/// What the app says of a country whose module no one who knows its tax has checked yet,
+/// in the setup wizard and on the country's Settings tabs.
+pub const UNVERIFIED: &str =
+    "Community, unverified: no one who knows this country's tax has checked its module yet.";
+
+/// Whether `country_code` has a module that isn't [verified](Region::verified).
+pub fn is_unverified(country_code: &str) -> bool {
+    RESOLVER
+        .get()
+        .and_then(|resolve| resolve(country_code))
+        .is_some_and(|region| !region.verified())
+}
+
 /// The region of `country_code`, or [`NoRegion`] when there is none.
 pub fn region(country_code: &str) -> Arc<dyn Region> {
     RESOLVER

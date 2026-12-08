@@ -76,7 +76,7 @@ latte-books/
 │  ├─ latte-i18n/     CSV translation loader, number/date/currency formatting
 │  ├─ latte-templates/ Print templates and the values they read, without Typst
 │  ├─ latte-print/    Typst rendering of invoices, payments and shipments
-│  ├─ latte-regional/ Country modules: `in` (GST, GSTR-1/2), `ch`, …
+│  ├─ latte-regional/ Country modules: `in` (GST, GSTR-1, GSTR-3B), `ch`; see REGIONS.md
 │  ├─ latte-ui/       GPUI screens and components (depends on gpui-kit), updater
 │  └─ latte-app/      main(): startup, window, menus, file open
 ├─ vendor/books/      Files taken from Frappe Books (schemas, fixtures, translations,
@@ -99,11 +99,12 @@ latte-books/
   country. A community module merges once it passes the shared checks, and is shown as
   unverified until someone who knows that country's tax signs it off. The charts of accounts
   and `countryInfo.json` stay in core, as Books' shared data.
-  *Country modules 2026-12-08: the trait and the India and Switzerland regions are in
-  place, with nothing behind them yet. India's GST and Switzerland's fields still live in
-  `latte-core` and `latte-schema`, and move behind the trait one step at a time: models,
-  setup, reports, the UI, prints and posting, then the schemas; then a guide to adding a
-  country.*
+  *Country modules 2026-12-08: done. India's models, setup records, GST returns, Settings
+  tab, self-invoice and schemas, and Switzerland's schemas, are in their modules; core,
+  the UI, the templates and the schemas name no country. latte-db reads a country's schemas
+  below core, so `install()` also gives them to `latte-schema`. A shared test checks every
+  module, and the setup wizard and Settings say when one is unverified. How to add a
+  country: [REGIONS.md](REGIONS.md).*
 
 ### Compatibility rule
 
