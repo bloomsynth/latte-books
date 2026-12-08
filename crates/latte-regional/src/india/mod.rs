@@ -3,11 +3,12 @@
 
 pub mod gstr;
 mod models;
+mod settings;
 mod setup;
 
 use std::sync::Arc;
 
-use latte_core::region::{Region, RegionReport, RegionReports};
+use latte_core::region::{Region, RegionReport, RegionReports, SettingsTab};
 use latte_core::{Error, Fyo, Model};
 
 pub struct India;
@@ -53,5 +54,9 @@ impl Region for India {
             shown: gstr::is_gst_registered,
             hidden_reason: "is for a company registered for GST, and this one has no GSTIN; it can be set in Settings, under GST",
         })
+    }
+
+    fn settings_tabs(&self) -> Vec<SettingsTab> {
+        vec![settings::gst_tab()]
     }
 }

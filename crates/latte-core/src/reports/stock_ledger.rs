@@ -351,6 +351,10 @@ impl Report for StockLedger {
         "stock-ledger"
     }
 
+    fn paginated(&self) -> bool {
+        true
+    }
+
     fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
         let mut filters = vec![
             Filter::new(

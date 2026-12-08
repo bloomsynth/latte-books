@@ -271,6 +271,10 @@ impl Report for GeneralLedger {
         "general-ledger"
     }
 
+    fn paginated(&self) -> bool {
+        true
+    }
+
     fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
         let mut ref_types = vec![
             ("All", "All"),

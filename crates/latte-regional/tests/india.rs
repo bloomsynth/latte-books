@@ -1306,3 +1306,35 @@ fn the_gst_returns_show_once_the_company_has_a_gstin() {
     assert!(listed(&fyo));
     assert_eq!(unavailable(&fyo, "gstr-1"), None);
 }
+
+#[test]
+fn settings_has_a_gst_tab_that_sets_up_the_reverse_charge() {
+    use latte_core::region::SettingsButton;
+
+    let file = TempFile::new("gst-settings");
+    let mut fyo = indian_company(&file);
+    let tabs = fyo.region().settings_tabs();
+    let [tab] = tabs.as_slice() else {
+        panic!("one tab");
+    };
+    assert_eq!(
+        (tab.id, tab.schema, tab.field),
+        ("GST", "AccountingSettings", "gstin")
+    );
+    assert!(
+        fyo.schema("AccountingSettings")
+            .unwrap()
+            .field("gstin")
+            .is_some()
+    );
+    let titles: Vec<&str> = tab.sections.iter().map(|s| s.title).collect();
+    assert_eq!(titles, ["Tax Templates", "Reverse Charge"]);
+
+    // A new company has the reverse charge set up, so its button isn't shown, and running
+    // it adds nothing.
+    let Some(SettingsButton::Run { shown, run, .. }) = &tab.sections[1].button else {
+        panic!("Reverse Charge runs a set-up");
+    };
+    assert!(!shown(&fyo));
+    assert!(run(&mut fyo).unwrap().is_empty());
+}

@@ -14,11 +14,10 @@
 //!   Now (`crate::updater`).
 //! - System's Version is Latte Books' own; the Frappe Books version the file is kept at is
 //!   under Compatibility, at the end (`latte_core::views::field::form_layout`).
-//! - An Indian company has a GST tab: the GSTIN, which Books has in General, and Return
-//!   Filing, monthly or quarterly, which the GSTR reports follow. It is the GST tab of
-//!   AccountingSettings, so General and GST are one document, saved together. It links to
-//!   the Tax Templates, and sets up the reverse charge's accounts and templates for a
-//!   company made before Latte had them (`latte_regional::india::gstr::reverse_charge`).
+//! - A country can add tabs after General (`latte_core::region::SettingsTab`), as India adds
+//!   GST: a tab of a settings form, such as AccountingSettings' GST tab, so General and GST
+//!   are one document, saved together, with sections under it that link to a list or run
+//!   a set-up.
 
 use std::collections::HashMap;
 
@@ -29,7 +28,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::i18n::t;
+use latte_core::Fyo;
 use latte_core::fyo::model::helpers::is_truthy;
+use latte_core::region::{SettingsButton, SettingsTab};
 
 use crate::form::FormPage;
 use crate::session::Shared;
@@ -39,25 +40,18 @@ use latte_core::views::sidebar::Route;
 
 /// A tab of Settings: its id, which a route names, the settings schema it shows, and its
 /// label.
+#[derive(Clone, Copy)]
 struct Tab {
     id: &'static str,
     schema: &'static str,
     label: &'static str,
 }
 
-/// The tab id of GST, which shows AccountingSettings' GST tab.
-pub const GST: &str = "GST";
-
-const TABS: [Tab; 7] = [
+const TABS: [Tab; 6] = [
     Tab {
         id: "AccountingSettings",
         schema: "AccountingSettings",
         label: "General",
-    },
-    Tab {
-        id: GST,
-        schema: "AccountingSettings",
-        label: "GST",
     },
     Tab {
         id: "InventorySettings",
@@ -86,11 +80,6 @@ const TABS: [Tab; 7] = [
     },
 ];
 
-/// The field whose tab of the form a Settings tab shows: GST's, or the form's first.
-fn tab_field(id: &str) -> Option<&'static str> {
-    (id == GST).then_some("gstin")
-}
-
 pub struct SettingsPage {
     session: Shared,
     tab: &'static str,
@@ -105,7 +94,8 @@ pub struct SettingsPage {
 impl EventEmitter<Navigate> for SettingsPage {}
 
 impl SettingsPage {
-    /// Settings at the tab `tab` names (a settings schema, or GST), or at the first tab.
+    /// Settings at the tab `tab` names (a settings schema, or a country's tab such as GST),
+    /// or at the first tab.
     pub fn new(
         session: Shared,
         tab: Option<&str>,
@@ -130,31 +120,59 @@ impl SettingsPage {
         page
     }
 
-    /// The tabs shown: GST only for an Indian company, Inventory only with inventory on,
-    /// POS only with POS on.
-    fn tabs(&self) -> Vec<&'static Tab> {
+    /// The company's country's tabs whose field its schemas have.
+    fn region_tabs(&self) -> Vec<SettingsTab> {
+        let s = self.session.borrow();
+        s.fyo
+            .region()
+            .settings_tabs()
+            .into_iter()
+            .filter(|t| {
+                s.fyo
+                    .schema(t.schema)
+                    .is_some_and(|schema| schema.field(t.field).is_some())
+            })
+            .collect()
+    }
+
+    /// The tabs shown: the country's after General, Inventory only with inventory on, POS
+    /// only with POS on.
+    fn tabs(&self) -> Vec<Tab> {
+        let region_tabs = self.region_tabs().into_iter().map(|t| Tab {
+            id: t.id,
+            schema: t.schema,
+            label: t.label,
+        });
         let s = self.session.borrow();
         let setting =
             |schema: &str, field: &str| is_truthy(s.fyo.get_value(schema, None, field).as_ref());
         let inventory = setting("AccountingSettings", "enableInventory");
         let pos = setting("InventorySettings", "enablePointOfSale");
-        let gst = s
-            .fyo
-            .schema("AccountingSettings")
-            .is_some_and(|schema| schema.field("gstin").is_some());
-        TABS.iter()
+        let mut tabs: Vec<Tab> = TABS
+            .iter()
             .filter(|t| match t.id {
-                GST => gst,
                 "InventorySettings" => inventory,
                 "POSSettings" => pos,
                 _ => true,
             })
             .filter(|t| s.fyo.schema(t.schema).is_some())
-            .collect()
+            .copied()
+            .collect();
+        tabs.splice(1.min(tabs.len())..1.min(tabs.len()), region_tabs);
+        tabs
+    }
+
+    /// The field whose tab of the form a Settings tab shows: a country tab's, or the
+    /// form's first.
+    fn tab_field(&self, id: &str) -> Option<&'static str> {
+        self.region_tabs()
+            .into_iter()
+            .find(|t| t.id == id)
+            .map(|t| t.field)
     }
 
     fn show(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(schema) = TABS.iter().find(|t| t.id == id).map(|t| t.schema) else {
+        let Some(schema) = self.tabs().iter().find(|t| t.id == id).map(|t| t.schema) else {
             return;
         };
         self.tab = id;
@@ -174,30 +192,37 @@ impl SettingsPage {
             }
         }
         if let Some(form) = self.forms.get(schema) {
-            form.update(cx, |form, cx| form.show_tab_of(tab_field(id), window, cx));
+            let field = self.tab_field(id);
+            form.update(cx, |form, cx| form.show_tab_of(field, window, cx));
         }
         cx.notify();
     }
 
     /// The schema the shown tab shows.
     fn schema(&self) -> &'static str {
-        TABS.iter()
+        self.tabs()
+            .iter()
             .find(|t| t.id == self.tab)
             .map_or(TABS[0].schema, |t| t.schema)
     }
 
-    /// GST's link to the Tax Templates, which the invoices' taxes come from.
-    /// Adds the reverse charge's accounts and templates the file doesn't have yet.
-    fn set_up_reverse_charge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Runs a country section's set-up, and says what it added.
+    fn run_set_up(
+        &mut self,
+        run: fn(&mut Fyo) -> Result<Vec<String>, latte_core::Error>,
+        nothing_added: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let added = {
             let mut s = self.session.borrow_mut();
-            latte_regional::india::gstr::reverse_charge::set_up(&mut s.fyo)
+            run(&mut s.fyo)
         };
         match added {
             Ok(added) => {
                 self.error = None;
                 let message = if added.is_empty() {
-                    t("The reverse charge is already set up")
+                    t(nothing_added)
                 } else {
                     format!("{} {}", t("Added"), added.join(", "))
                 };
@@ -208,64 +233,63 @@ impl SettingsPage {
         cx.notify();
     }
 
-    fn tax_templates(&self, cx: &mut Context<Self>) -> Div {
-        let set_up = {
-            let s = self.session.borrow();
-            latte_regional::india::gstr::reverse_charge::is_set_up(&s.fyo).unwrap_or(true)
-        };
-        div()
+    /// The sections under a country's tab, such as GST's Tax Templates and Reverse Charge.
+    fn region_sections(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let tab = self.region_tabs().into_iter().find(|t| t.id == self.tab)?;
+        let s = self.session.borrow();
+        let mut panel = div()
             .v_flex()
             .p_4()
             .gap_2()
             .border_t_1()
-            .border_color(gray(200))
-            .child(
-                div()
-                    .text_13()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gray(900))
-                    .child(t("Tax Templates")),
-            )
-            .child(div().text_12().text_color(gray(600)).child(t(
-                "The rates an item's tax is worked out at: GST-18, IGST-18 and the others.",
-            )))
-            .child(
-                div().h_flex().child(
-                    Button::new("open-tax-templates")
-                        .label(t("Open Tax Templates"))
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            cx.emit(Navigate(Nav::Route(Route::list(
-                                "Tax",
-                                "Tax Templates",
-                                None,
-                            ))))
+            .border_color(gray(200));
+        for (i, section) in tab.sections.into_iter().enumerate() {
+            panel = panel
+                .child(
+                    div()
+                        .when(i > 0, |d| d.mt_2())
+                        .text_13()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gray(900))
+                        .child(t(section.title)),
+                )
+                .child(
+                    div()
+                        .text_12()
+                        .text_color(gray(600))
+                        .child(t((section.text)(&s.fyo))),
+                );
+            let button = match section.button {
+                Some(SettingsButton::OpenList {
+                    label,
+                    schema,
+                    title,
+                }) => Some(
+                    Button::new(ElementId::Name(format!("settings-open-{schema}").into()))
+                        .label(t(label))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(Navigate(Nav::Route(Route::list(schema, title, None))))
                         })),
                 ),
-            )
-            .child(
-                div()
-                    .mt_2()
-                    .text_13()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gray(900))
-                    .child(t("Reverse Charge")),
-            )
-            .child(div().text_12().text_color(gray(600)).child(if set_up {
-                t("For a purchase on which you pay the GST, such as a service from abroad,                    use IGST-18-RCM (or GST-18-RCM within your state). The GST is owed on                    IGST (RCM) and claimed on IGST; GSTR3B sums it up.")
-            } else {
-                t("For a purchase on which you pay the GST, such as a service from abroad.                    Adds the IGST (RCM), CGST (RCM) and SGST (RCM) accounts and the                    IGST-18-RCM, GST-18-RCM, IGST-5-RCM and GST-5-RCM templates.")
-            }))
-            .when(!set_up, |d| {
-                d.child(
-                    div().h_flex().child(
-                        Button::new("set-up-reverse-charge")
-                            .label(t("Set Up Reverse Charge"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.set_up_reverse_charge(window, cx)
-                            })),
-                    ),
-                )
-            })
+                Some(SettingsButton::Run {
+                    label,
+                    shown,
+                    run,
+                    nothing_added,
+                }) if shown(&s.fyo) => Some(
+                    Button::new(ElementId::Name(format!("settings-run-{i}").into()))
+                        .label(t(label))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.run_set_up(run, nothing_added, window, cx)
+                        })),
+                ),
+                _ => None,
+            };
+            if let Some(button) = button {
+                panel = panel.child(div().h_flex().child(button));
+            }
+        }
+        Some(panel)
     }
 
     /// Not in Books: System's Updates, which Latte keeps in its config, not in the file
@@ -514,7 +538,7 @@ impl Render for SettingsPage {
                     .min_h_0()
                     .overflow_y_scroll()
                     .children(self.forms.get(self.schema()).cloned())
-                    .when(self.tab == GST, |d| d.child(self.tax_templates(cx)))
+                    .children(self.region_sections(cx))
                     .when(self.tab == "SystemSettings", |d| {
                         d.child(self.updates(cx)).child(self.advanced(cx))
                     }),

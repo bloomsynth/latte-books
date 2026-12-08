@@ -611,6 +611,10 @@ impl Report for Gstr {
         "gstr-1"
     }
 
+    fn paginated(&self) -> bool {
+        true
+    }
+
     fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
         let today = ZonedDateTime::now().date();
         let transfer_types = self

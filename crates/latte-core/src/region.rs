@@ -42,6 +42,51 @@ pub trait Region: Send + Sync {
     fn reports(&self) -> Option<RegionReports> {
         None
     }
+
+    /// The country's own tabs of Settings, such as India's GST, shown after General.
+    fn settings_tabs(&self) -> Vec<SettingsTab> {
+        Vec::new()
+    }
+}
+
+/// A tab of Settings of a country's own: the tab of a settings form that holds `field`,
+/// and sections under the form.
+pub struct SettingsTab {
+    /// The tab's id, which a route names, such as GST.
+    pub id: &'static str,
+    pub label: &'static str,
+    /// The settings schema the form shows, such as AccountingSettings.
+    pub schema: &'static str,
+    /// The field whose tab of the form is shown. The Settings tab is shown only when the
+    /// company's schema has it.
+    pub field: &'static str,
+    pub sections: Vec<SettingsSection>,
+}
+
+/// A section under a country's Settings tab: a title, a line or two, and maybe a button.
+pub struct SettingsSection {
+    pub title: &'static str,
+    /// What it says, which can follow the company's state.
+    pub text: fn(&Fyo) -> &'static str,
+    pub button: Option<SettingsButton>,
+}
+
+/// What a section's button does.
+pub enum SettingsButton {
+    /// Opens the list of `schema`, titled `title`.
+    OpenList {
+        label: &'static str,
+        schema: &'static str,
+        title: &'static str,
+    },
+    /// Runs `run`, which says what it added, when `shown`; `nothing_added` is said when it
+    /// added nothing.
+    Run {
+        label: &'static str,
+        shown: fn(&Fyo) -> bool,
+        run: fn(&mut Fyo) -> Result<Vec<String>, Error>,
+        nothing_added: &'static str,
+    },
 }
 
 /// A country's own reports: listed after core's, and in a sidebar group of their own.

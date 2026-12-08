@@ -166,6 +166,10 @@ pub trait Report {
     fn title(&self) -> &'static str;
     /// `reportName`, used in its route and the export's file name.
     fn report_name(&self) -> &'static str;
+    /// `usePagination`: whether its rows come a page at a time, as the ledgers' do.
+    fn paginated(&self) -> bool {
+        false
+    }
     /// `getFilters`.
     fn filters(&self, fyo: &Fyo) -> Vec<Filter>;
     /// A filter's value (`report[fieldname]`).

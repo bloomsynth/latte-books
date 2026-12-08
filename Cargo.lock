@@ -4222,7 +4222,6 @@ dependencies = [
  "latte-mcp",
  "latte-print",
  "latte-printer",
- "latte-regional",
  "latte-schema",
  "raw-window-handle",
  "reqwest",
