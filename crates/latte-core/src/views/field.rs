@@ -400,10 +400,14 @@ pub fn parse(fyo: &Fyo, field: &Field, text: &str) -> Result<DocValue, Error> {
             DocValue::Money(fyo.pesa().parse(&text.replace(',', ""))?)
         }
         Some(FieldType::Check) => DocValue::Bool(matches!(text, "true" | "1" | "Yes" | "yes")),
-        Some(FieldType::Date) => DocValue::Date(date_timestamp(parse_date(text, label)?)?),
+        Some(FieldType::Date) => DocValue::Date(date_timestamp(parse_date(fyo, text, label)?)?),
         Some(FieldType::Datetime) => {
-            let (date, time) = text.split_once(' ').unwrap_or((text, "00:00"));
-            let date = parse_date(date, label)?;
+            // The time is the last part, if there is one: `Dec 7, 2026 14:30`.
+            let (date, time) = match text.rsplit_once(' ') {
+                Some((date, time)) if time.contains(':') => (date, time),
+                _ => (text, "00:00"),
+            };
+            let date = parse_date(fyo, date, label)?;
             let time: jiff::civil::Time = format!("{time}:00")
                 .get(..8)
                 .unwrap_or("00:00:00")
@@ -419,9 +423,19 @@ pub fn parse(fyo: &Fyo, field: &Field, text: &str) -> Result<DocValue, Error> {
     })
 }
 
-fn parse_date(text: &str, label: &str) -> Result<Date, Error> {
-    text.parse()
-        .map_err(|_| Error::Value(format!("{label}: {text} is not a date (YYYY-MM-DD)")))
+/// A typed date, as the company's date format shows dates or as `YYYY-MM-DD`.
+fn parse_date(fyo: &Fyo, text: &str, label: &str) -> Result<Date, Error> {
+    let format = match fyo.get_value("SystemSettings", None, "dateFormat") {
+        Some(DocValue::Text(format)) if !format.is_empty() => format,
+        _ => crate::fyo::format::DEFAULT_DATE_FORMAT.to_owned(),
+    };
+    let today = crate::setup::today();
+    latte_i18n::format::parse_date(text, &format, today.year()).ok_or_else(|| {
+        let example = latte_i18n::format::format_date(today, &format);
+        Error::Value(format!(
+            "{label}: \"{text}\" is not a date, such as {example}"
+        ))
+    })
 }
 
 /// A Date field's value for a date: its local midnight, as Books stores one.

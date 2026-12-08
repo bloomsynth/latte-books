@@ -32,7 +32,6 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::i18n::t;
-use jiff::civil::Date;
 use latte_core::reports::{
     self, Align, CellColor, Column, Filter, FilterKind, FilterValue, Report, ReportRow,
 };
@@ -70,6 +69,9 @@ pub struct ReportPage {
     count: usize,
     /// The calendar open under a date filter, by its fieldname.
     picker: Option<(String, Entity<DatePicker>, [Subscription; 2])>,
+    /// The date filter being typed into, as in the form (`Form::date_typed`): until
+    /// something is typed, a focused date shows its value formatted over an empty input.
+    date_typed: Option<String>,
     /// Where the columns are scrolled to, sideways.
     columns_scroll: ScrollHandle,
     /// Where the rows are scrolled to.
@@ -124,6 +126,7 @@ impl ReportPage {
             page: 1,
             count: 50,
             picker: None,
+            date_typed: None,
             columns_scroll: ScrollHandle::new(),
             rows_scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -214,7 +217,7 @@ impl ReportPage {
         let control = match &filter.kind {
             FilterKind::Check => FilterControl::Check,
             FilterKind::Date | FilterKind::Int { .. } => {
-                let text = filter_text(&value);
+                let text = self.input_text(&value);
                 let label = filter.label.clone();
                 let state = cx.new(|cx| {
                     InputState::new(window, cx)
@@ -226,6 +229,10 @@ impl ReportPage {
                     &state,
                     window,
                     move |this, state, event: &InputEvent, window, cx| {
+                        if matches!(kind, FilterKind::Date) {
+                            this.on_date_input(&fieldname, state, event, window, cx);
+                            return;
+                        }
                         if !matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
                             return;
                         }
@@ -233,17 +240,9 @@ impl ReportPage {
                         let value = if text.is_empty() {
                             Ok(FilterValue::Null)
                         } else {
-                            match kind {
-                                FilterKind::Date => {
-                                    text.parse::<Date>().map(FilterValue::Date).map_err(|_| {
-                                        format!("\"{text}\" is not a date like 2026-04-01")
-                                    })
-                                }
-                                _ => text
-                                    .parse::<i64>()
-                                    .map(FilterValue::Int)
-                                    .map_err(|_| format!("\"{text}\" is not a whole number")),
-                            }
+                            text.parse::<i64>()
+                                .map(FilterValue::Int)
+                                .map_err(|_| format!("\"{text}\" is not a whole number"))
                         };
                         match value {
                             Ok(value) => this.set_filter(&fieldname, value, window, cx),
@@ -301,7 +300,7 @@ impl ReportPage {
             let value = self.report.get(&filter.fieldname);
             match self.controls.get(&filter.fieldname) {
                 Some(FilterControl::Input(state)) => {
-                    let text = filter_text(&value);
+                    let text = self.input_text(&value);
                     state.update(cx, |input, cx| {
                         if input.value() != text && !input.focus_handle(cx).is_focused(window) {
                             input.set_value(text, window, cx)
@@ -412,6 +411,13 @@ impl ReportPage {
 
     /// `showPicker()`: the calendar under a date filter.
     fn open_picker(&mut self, fieldname: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .picker
+            .as_ref()
+            .is_some_and(|(name, ..)| name == fieldname)
+        {
+            return;
+        }
         let value = match self.report.get(fieldname) {
             FilterValue::Date(date) => Some(date.to_datetime(jiff::civil::Time::midnight())),
             _ => None,
@@ -425,15 +431,165 @@ impl ReportPage {
                 let value = event
                     .0
                     .map_or(FilterValue::Null, |d| FilterValue::Date(d.date()));
+                // A pick replaces anything typed.
+                if this.date_typed.as_deref() == Some(picked_name.as_str()) {
+                    this.date_typed = None;
+                }
                 this.set_filter(&picked_name, value, window, cx);
+                if let Some(FilterControl::Input(state)) = this.controls.get(&picked_name)
+                    && state.focus_handle(cx).is_focused(window)
+                {
+                    this.show_date(&picked_name, window, cx);
+                }
             },
         );
-        let closed = cx.subscribe_in(&picker, window, |this, _, _: &PickerClosed, window, cx| {
-            this.picker = None;
-            window.blur(cx);
-            cx.notify();
-        });
+        let closed_name = fieldname.to_owned();
+        let closed = cx.subscribe_in(
+            &picker,
+            window,
+            move |this, sender, _: &PickerClosed, window, cx| {
+                // Only the calendar still open: one closed already can report it late.
+                if !this.picker.as_ref().is_some_and(|(_, p, _)| p == sender) {
+                    return;
+                }
+                this.picker = None;
+                // Done with the date, unless the click went on to another control.
+                if let Some(FilterControl::Input(state)) = this.controls.get(&closed_name)
+                    && state.focus_handle(cx).is_focused(window)
+                {
+                    window.blur(cx);
+                }
+                cx.notify();
+            },
+        );
         self.picker = Some((fieldname.to_owned(), picker, [picked, closed]));
+        cx.notify();
+    }
+
+    /// A click on a date filter: the calendar opens (or closes, if open), and the input
+    /// takes the keyboard, so a date can be typed instead.
+    fn toggle_picker(&mut self, fieldname: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .picker
+            .as_ref()
+            .is_some_and(|(name, ..)| name == fieldname)
+        {
+            self.picker = None;
+            cx.notify();
+            return;
+        }
+        if let Some(FilterControl::Input(state)) = self.controls.get(fieldname)
+            && !state.focus_handle(cx).is_focused(window)
+        {
+            state.update(cx, |input, cx| input.focus(window, cx));
+            if self.date_typed.as_deref() != Some(fieldname) {
+                self.show_date(fieldname, window, cx);
+            }
+        }
+        self.open_picker(fieldname, window, cx);
+    }
+
+    /// A date filter's input, as the form's (`Form::on_date_input`): on focus it holds
+    /// the date as shown, selected; the first key typed closes the calendar; Enter or leaving
+    /// it reads what was typed, as the company's date format shows dates or as
+    /// `YYYY-MM-DD`; left untouched, nothing changes.
+    fn on_date_input(
+        &mut self,
+        fieldname: &str,
+        state: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let typed = self.date_typed.as_deref() == Some(fieldname);
+        match event {
+            InputEvent::Focus => {
+                if !typed {
+                    self.show_date(fieldname, window, cx);
+                }
+            }
+            InputEvent::Change => {
+                if !typed {
+                    self.date_typed = Some(fieldname.to_owned());
+                    if self
+                        .picker
+                        .as_ref()
+                        .is_some_and(|(name, ..)| name == fieldname)
+                    {
+                        self.picker = None;
+                    }
+                    cx.notify();
+                }
+            }
+            InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                if typed {
+                    let text = state.read(cx).value().trim().to_owned();
+                    let value = if text.is_empty() {
+                        Some(FilterValue::Null)
+                    } else {
+                        let s = self.session.borrow();
+                        let today = latte_core::setup::today();
+                        latte_i18n::format::parse_date(
+                            &text,
+                            &s.formatter.date_format,
+                            today.year(),
+                        )
+                        .map(FilterValue::Date)
+                    };
+                    let Some(value) = value else {
+                        let example = self
+                            .session
+                            .borrow()
+                            .formatter
+                            .date(latte_core::setup::today());
+                        self.error = Some(format!("\"{text}\" is not a date, such as {example}"));
+                        cx.notify();
+                        return;
+                    };
+                    self.date_typed = None;
+                    self.set_filter(fieldname, value, window, cx);
+                }
+                if matches!(event, InputEvent::Blur) {
+                    // Formatted over it again; the input is filled anew on focus.
+                    cx.notify();
+                } else {
+                    self.show_date(fieldname, window, cx);
+                }
+            }
+        }
+    }
+
+    /// Escape in a date filter being typed into: what was typed is dropped.
+    fn drop_typed_date(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(fieldname) = self.date_typed.take() else {
+            return;
+        };
+        self.error = None;
+        self.show_date(&fieldname, window, cx);
+    }
+
+    /// What a filter's input holds: a date as it is shown, so nothing else flashes up
+    /// when it is focused.
+    fn input_text(&self, value: &FilterValue) -> String {
+        match value {
+            FilterValue::Date(date) => self.session.borrow().formatter.date(*date),
+            value => filter_text(value),
+        }
+    }
+
+    /// A focused date filter holds its date as shown, all selected: typing replaces it,
+    /// and it can be edited in place.
+    fn show_date(&mut self, fieldname: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = match self.report.get(fieldname) {
+            FilterValue::Date(date) => self.session.borrow().formatter.date(date),
+            _ => String::new(),
+        };
+        if let Some(FilterControl::Input(state)) = self.controls.get(fieldname) {
+            state.update(cx, |input, cx| {
+                input.set_value(text, window, cx);
+                input.select_all(window, cx);
+            });
+        }
         cx.notify();
     }
 
@@ -455,15 +611,20 @@ impl ReportPage {
             Some(FilterControl::Input(state)) => {
                 let focused = state.focus_handle(cx).is_focused(window);
                 // `Date.vue`: the formatted date and a calendar until clicked.
-                let shown = match (&filter.kind, focused, self.report.get(&filter.fieldname)) {
-                    (FilterKind::Date, false, FilterValue::Date(date)) => {
+                // `Date.vue`: the formatted date and a calendar until something is typed.
+                let typed = self.date_typed.as_deref() == Some(filter.fieldname.as_str());
+                let is_date = matches!(filter.kind, FilterKind::Date);
+                let shown = match (
+                    is_date && !typed && !focused,
+                    self.report.get(&filter.fieldname),
+                ) {
+                    (true, FilterValue::Date(date)) => {
                         Some(self.session.borrow().formatter.date(date))
                     }
-                    (FilterKind::Date, false, _) => Some(String::new()),
+                    (true, _) => Some(String::new()),
                     _ => None,
                 };
                 let overlay = shown.clone().map(|text| {
-                    let state = state.clone();
                     let fieldname = filter.fieldname.clone();
                     let empty = text.is_empty();
                     div()
@@ -484,10 +645,36 @@ impl ReportPage {
                                 .child(if empty { filter.label.clone() } else { text }),
                         )
                         .child(books::icon("calendar", px(16.), gray(600)))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            state.focus_handle(cx).focus(window, cx);
-                            this.open_picker(&fieldname, window, cx);
-                        }))
+                        // Over the whole field and taking the press, so the input under it
+                        // can't put a caret in text that isn't shown.
+                        .occlude()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                this.toggle_picker(&fieldname, window, cx);
+                                cx.stop_propagation();
+                            }),
+                        )
+                });
+                // In a focused date the calendar icon still opens and closes it.
+                let calendar = (is_date && shown.is_none()).then(|| {
+                    let fieldname = filter.fieldname.clone();
+                    div()
+                        .id(SharedString::from(format!(
+                            "filter-{}-calendar",
+                            filter.fieldname
+                        )))
+                        .flex_none()
+                        .pr_2()
+                        .cursor_pointer()
+                        .child(books::icon("calendar", px(16.), gray(600)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                this.toggle_picker(&fieldname, window, cx);
+                                cx.stop_propagation();
+                            }),
+                        )
                 });
                 let picker = self
                     .picker
@@ -502,14 +689,49 @@ impl ReportPage {
                         control_frame(false, focused)
                             .relative()
                             .min_h(px(30.))
+                            .when(typed, |d| {
+                                d.on_key_down(cx.listener(
+                                    |this, event: &KeyDownEvent, window, cx| {
+                                        if event.keystroke.key == "escape" {
+                                            this.drop_typed_date(window, cx);
+                                        }
+                                    },
+                                ))
+                            })
+                            .when(is_date, |d| {
+                                // A click in the text, to edit it: the calendar closes,
+                                // and the input keeps the keyboard.
+                                let fieldname = filter.fieldname.clone();
+                                d.on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        if this
+                                            .picker
+                                            .as_ref()
+                                            .is_some_and(|(name, ..)| *name == fieldname)
+                                        {
+                                            this.picker = None;
+                                            cx.notify();
+                                        }
+                                    }),
+                                )
+                            })
                             .child(
-                                Input::new(state)
-                                    .appearance(false)
-                                    .h(px(28.))
-                                    .px_2()
-                                    .text_13()
-                                    .when(shown.is_some(), |i| i.text_color(hsla(0., 0., 0., 0.))),
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    // Under the formatted date the input is unseen (its
+                                    // placeholder too), until it is clicked.
+                                    .when(shown.is_some(), |d| d.opacity(0.))
+                                    .child(
+                                        Input::new(state)
+                                            .appearance(false)
+                                            .h(px(28.))
+                                            .px_2()
+                                            .text_13(),
+                                    ),
                             )
+                            .children(calendar)
                             .children(overlay),
                     )
                     .children(picker)
