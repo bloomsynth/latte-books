@@ -5,6 +5,8 @@
 //
 // Deviations:
 // - The print templates aren't added: Latte prints with its own Typst templates.
+// - The whole setup is one transaction, written to disk once (Books commits every
+//   document), and a setup that fails leaves no file.
 // - Books makes the system settings' instance id twice, once when the file is opened and
 //   again while setting up; Latte makes it once.
 // - The standard chart of accounts is read from fixtures/verified/standardCOA.json, which
@@ -161,38 +163,66 @@ pub fn fiscal_year(date: &str, is_start: bool, today: Date) -> Option<Date> {
 }
 
 /// `setupInstance`: creates a company file at `path` and sets it up as the setup wizard
-/// does. Every write is recorded as made on `device`.
+/// does. Every write is recorded as made on `device`. If it fails, no file is left.
 pub fn setup_instance(
     path: impl AsRef<std::path::Path>,
     options: &SetupWizardOptions,
     device: &str,
 ) -> Result<Fyo, Error> {
+    create_company(path.as_ref(), options, device, |_| Ok(()))
+}
+
+/// Creates the company file at `path`, sets it up from `options` and then runs `more`, all
+/// in one transaction, so the file is written to disk once rather than once for each of the
+/// hundreds of documents (most of a minute on a slow disk), and a company that fails half way
+/// is not left behind: the file is removed.
+pub(crate) fn create_company(
+    path: &std::path::Path,
+    options: &SetupWizardOptions,
+    device: &str,
+    more: impl FnOnce(&mut Fyo) -> Result<(), Error>,
+) -> Result<Fyo, Error> {
     let db = Database::create(path, &country_code(&options.country), device)?;
     let mut fyo = Fyo::with_models(db);
-    check_single_links(&mut fyo)?;
-    set_open_count(&mut fyo)?;
+    let result = fyo.atomic(|fyo| {
+        set_up(options, fyo)?;
+        more(fyo)
+    });
+    match result {
+        Ok(()) => Ok(fyo),
+        Err(e) => {
+            drop(fyo);
+            let _ = std::fs::remove_file(path);
+            Err(e)
+        }
+    }
+}
 
-    update_system_settings(options, &mut fyo)?;
-    update_accounting_settings(options, &mut fyo)?;
-    update_print_settings(options, &mut fyo)?;
-    create_currency_records(&mut fyo)?;
+/// What `setupInstance` does once the file is made.
+fn set_up(options: &SetupWizardOptions, fyo: &mut Fyo) -> Result<(), Error> {
+    check_single_links(fyo)?;
+    set_open_count(fyo)?;
+
+    update_system_settings(options, fyo)?;
+    update_accounting_settings(options, fyo)?;
+    update_print_settings(options, fyo)?;
+    create_currency_records(fyo)?;
     create_account_records(
         &options.bank_name,
         &options.country,
         &options.chart_of_accounts,
-        &mut fyo,
+        fyo,
     )?;
-    create_regional_records(&options.country, &mut fyo)?;
-    create_default_entries(&mut fyo)?;
-    create_default_number_series(&mut fyo)?;
-    update_inventory_settings(&mut fyo)?;
+    create_regional_records(&options.country, fyo)?;
+    create_default_entries(fyo)?;
+    create_default_number_series(fyo)?;
+    update_inventory_settings(fyo)?;
     set_single(
-        &mut fyo,
+        fyo,
         "AccountingSettings",
         "setupComplete",
         DocValue::Bool(true),
-    )?;
-    Ok(fyo)
+    )
 }
 
 fn text(value: &str) -> DocValue {

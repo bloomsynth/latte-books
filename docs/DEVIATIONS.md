@@ -139,6 +139,7 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | POS quick action names | A label above the icon on hover | A tooltip | Simpler in GPUI |
 | POS messages | Toasts stack | One message at a time, the latest | Simpler; the same messages |
 | Get Started "Create Purchase Invoice" | Ticked once there is a sales invoice | Ticked once there is a purchase invoice | Books bug |
+| New company and Create Demo | Each document is its own write to disk; a setup or demo that fails part way leaves a half-made file | The new file, the setup and (for Create Demo) the whole year of documents are written in one transaction; if anything fails, no file is left | Seconds rather than minutes: the demo saves about a thousand documents, and each separate write waits for the disk |
 | Create Demo fiscal year | 1 April to 1 April | 1 April to 31 March | Books bug |
 | Create Demo items | An invoice can list an item twice | Each item once | Books bug |
 | Create Demo write-offs | None (it sets a field Payment doesn't have) | One sale in twenty paid with 15% written off | Books bug |

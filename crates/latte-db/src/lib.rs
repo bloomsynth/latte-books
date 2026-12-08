@@ -163,13 +163,99 @@ impl Database {
     }
 
     /// A document with its child tables, as document values.
+    ///
+    /// Within a transaction, a document once read is kept until the next write, as
+    /// [`get_value`](Self::get_value) keeps values.
     pub fn get_doc(&self, schema_name: &str, name: &str) -> Result<DocValueMap, Error> {
+        if self.core.conn.is_autocommit() {
+            self.core.forget_reads();
+            return self.read_doc(schema_name, name);
+        }
+        let key = (schema_name.to_owned(), name.to_owned());
+        if let Some(doc) = self.core.docs.borrow().get(&key) {
+            return Ok(doc.clone());
+        }
+        let doc = self.read_doc(schema_name, name)?;
+        self.core.docs.borrow_mut().insert(key, doc.clone());
+        Ok(doc)
+    }
+
+    fn read_doc(&self, schema_name: &str, name: &str) -> Result<DocValueMap, Error> {
         let raw = self.core.get(schema_name, name, None)?;
         // Books returns only the (empty) child tables for a missing document.
         if !raw.contains_key("name") && !self.core.schema_map()[schema_name].is_single {
             return Err(Error::NotFound(format!("{schema_name} {name} not found")));
         }
         to_doc_value_map(self.schema_map(), &self.pesa, schema_name, &raw)
+    }
+
+    /// One field of a document, or of the single `schema_name` when `name` is the schema's
+    /// own name, as [`get_doc`](Self::get_doc) would give it; `None` if the document, the
+    /// field or its value isn't there. Reads only that field, so it doesn't load the whole
+    /// document and its child tables to look one value up.
+    ///
+    /// Within a transaction, a value once read is kept until the next write, since nothing
+    /// else can change the file then: formulas look the same settings and items up many
+    /// times over while a document is made and saved.
+    pub fn get_value(
+        &self,
+        schema_name: &str,
+        name: &str,
+        fieldname: &str,
+    ) -> Result<Option<DocValue>, Error> {
+        if self.core.conn.is_autocommit() {
+            self.core.forget_reads();
+            return self.read_value(schema_name, name, fieldname);
+        }
+        let key = (
+            schema_name.to_owned(),
+            name.to_owned(),
+            fieldname.to_owned(),
+        );
+        if let Some(value) = self.core.values.borrow().get(&key) {
+            return Ok(value.clone());
+        }
+        let value = self.read_value(schema_name, name, fieldname)?;
+        self.core.values.borrow_mut().insert(key, value.clone());
+        Ok(value)
+    }
+
+    fn read_value(
+        &self,
+        schema_name: &str,
+        name: &str,
+        fieldname: &str,
+    ) -> Result<Option<DocValue>, Error> {
+        let schema = self.core.schema(schema_name)?;
+        let Some(field) = schema.field(fieldname) else {
+            return Ok(None);
+        };
+        if field.fieldtype == Some(FieldType::Table) || field.computed {
+            let mut values = self.get_doc(schema_name, name)?;
+            return Ok(values.shift_remove(fieldname));
+        }
+
+        let raw = if schema.is_single {
+            let query = SingleValueQuery {
+                fieldname: fieldname.to_owned(),
+                parent: Some(schema_name.to_owned()),
+            };
+            self.core
+                .get_single_values(&[query])?
+                .pop()
+                .map(|single| single.value)
+        } else {
+            match self
+                .core
+                .get(schema_name, name, Some(&[fieldname]))?
+                .shift_remove(fieldname)
+            {
+                Some(FieldValue::Value(value)) => Some(value),
+                _ => None,
+            }
+        };
+        raw.map(|raw| to_doc_value(&raw, field, &self.pesa))
+            .transpose()
     }
 
     /// Rows of a schema, as document values. See [`DatabaseCore::get_all`] for the options.

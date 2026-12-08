@@ -8,6 +8,7 @@
 //
 // Differences from Books:
 // - Books deletes a file already at the path; this refuses to.
+// - It is all one transaction: if anything fails, no file is left behind.
 // - Books sets the version later, when the app starts (`setVersion`); this sets it here,
 //   so the file can be opened.
 
@@ -60,31 +61,56 @@ impl Database {
         }
 
         let device = device.into();
-        let conn = Connection::open(path)?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
-        let mut core = DatabaseCore::new(conn, get_schemas(country_code, &[])?);
-        let tables: Vec<String> = core
-            .schema_map()
-            .values()
-            .filter(|schema| !schema.is_single)
-            .map(|schema| schema.name.clone())
-            .collect();
-        for table in &tables {
-            core.create_table(table)?;
+        let db = build(path, country_code, &device);
+        if db.is_err() {
+            // Nothing was written, since it's all one transaction: leave no empty file.
+            let _ = std::fs::remove_file(path);
         }
-        core.enable_change_log(device.clone())?;
-        initialize_singles(&mut core)?;
-        run_patches(&mut core)?;
-
-        let mut settings = FieldValueMap::new();
-        settings.insert("version".into(), text(BOOKS_VERSION));
-        settings.insert("countryCode".into(), text(country_code));
-        core.update("SystemSettings", &mut settings)?;
-
-        let mut db = Self::from_connection(core.into_connection())?;
-        db.core.enable_change_log(device)?;
-        Ok(db)
+        db
     }
+}
+
+/// Makes the new file at `path` in one transaction, so it is written to disk once rather
+/// than once for each table and row (on a slow disk, the difference between a second and
+/// most of a minute).
+fn build(path: &Path, country_code: &str, device: &str) -> Result<Database, Error> {
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    let mut core = DatabaseCore::new(conn, get_schemas(country_code, &[])?);
+    core.begin_atomic()?;
+    match fill(&mut core, country_code, device) {
+        Ok(()) => core.commit_atomic()?,
+        Err(e) => {
+            core.rollback_atomic();
+            return Err(e);
+        }
+    }
+
+    let mut db = Database::from_connection(core.into_connection())?;
+    db.core.enable_change_log(device.to_owned())?;
+    Ok(db)
+}
+
+/// Every table, the settings' default values, the patches and the version.
+fn fill(core: &mut DatabaseCore, country_code: &str, device: &str) -> Result<(), Error> {
+    let tables: Vec<String> = core
+        .schema_map()
+        .values()
+        .filter(|schema| !schema.is_single)
+        .map(|schema| schema.name.clone())
+        .collect();
+    for table in &tables {
+        core.create_table(table)?;
+    }
+    core.enable_change_log(device.to_owned())?;
+    initialize_singles(core)?;
+    run_patches(core)?;
+
+    let mut settings = FieldValueMap::new();
+    settings.insert("version".into(), text(BOOKS_VERSION));
+    settings.insert("countryCode".into(), text(country_code));
+    core.update("SystemSettings", &mut settings)?;
+    Ok(())
 }
 
 /// Port of `#initializeSingles` for a new file: each single's default values. Books writes

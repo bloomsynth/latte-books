@@ -9,6 +9,8 @@
 //!   on the invoice, but compares the row's item name with the item itself, so never does.
 //! - One sale in twenty paid at a discount has 15% written off. Books sets `writeOff`,
 //!   which isn't a Payment field (it's `writeoff`), so nothing is ever written off.
+//! - It is all one transaction, written to disk once, so it takes seconds rather than
+//!   minutes; if it fails, no half-made company is left.
 
 use indexmap::IndexMap;
 use jiff::ToSpan;
@@ -16,7 +18,7 @@ use jiff::civil::Date;
 use latte_db::pesa::Money;
 use latte_db::{DocValue, DocValueMap};
 
-use crate::setup::{SetupWizardOptions, setup_instance, today};
+use crate::setup::{SetupWizardOptions, create_company, today};
 use crate::{Doc, Error, Fyo};
 
 const ITEMS: &str = include_str!("items.json");
@@ -120,19 +122,19 @@ pub fn setup_dummy_instance(
     options.fullname = "Lin Florentine".into();
     options.email = "lin@flosclothes.com".into();
     options.bank_name = "Supreme Bank".into();
-    let mut fyo = setup_instance(path, &options, device)?;
-
-    notifier("Creating Items and Parties", -1.0);
-    generate_static_entries(&mut fyo)?;
-    generate_dynamic_entries(&mut fyo, today, years, base_count, rng, notifier)?;
-    set_other_settings(&mut fyo)?;
-    set_single(
-        &mut fyo,
-        "SystemSettings",
-        "hideGetStarted",
-        DocValue::Bool(true),
-    )?;
-    Ok(fyo)
+    // All one transaction with the setup: one write to disk, and nothing left if it fails.
+    create_company(path.as_ref(), &options, device, |fyo| {
+        notifier("Creating Items and Parties", -1.0);
+        generate_static_entries(fyo)?;
+        generate_dynamic_entries(fyo, today, years, base_count, rng, notifier)?;
+        set_other_settings(fyo)?;
+        set_single(
+            fyo,
+            "SystemSettings",
+            "hideGetStarted",
+            DocValue::Bool(true),
+        )
+    })
 }
 
 fn set_single(

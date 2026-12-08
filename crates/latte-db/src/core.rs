@@ -1,12 +1,15 @@
 // Port of backend/database/core.ts @ v0.36.0: the read half (get, getAll, getSingleValues,
 // exists) and the query builder. The write half is in write.rs.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use indexmap::IndexMap;
 use latte_schema::{FieldType, Schema, SchemaMap};
 use rusqlite::types::{ToSqlOutput, Value, ValueRef};
 use rusqlite::{Connection, ToSql};
 
-use crate::Error;
+use crate::{DocValue, DocValueMap, Error};
 
 /// A value as SQLite returns it. `RawValue` in Books, where integers and reals are both
 /// JavaScript numbers.
@@ -197,16 +200,78 @@ pub struct DatabaseCore {
     pub(crate) device: Option<String>,
     /// Who the edit log says made the changes.
     pub(crate) user: String,
+    /// Values [`crate::Database::get_value`] has read in the open transaction. Kept only
+    /// while one is open, when no other connection can change the file, and forgotten at
+    /// every write and when the transaction ends.
+    pub(crate) values: RefCell<HashMap<ValueKey, Option<DocValue>>>,
+    /// Documents [`crate::Database::get_doc`] has read, kept as `values` is.
+    pub(crate) docs: RefCell<HashMap<(String, String), DocValueMap>>,
+    /// [`get_last_inserted`](Self::get_last_inserted) for each schema, kept while a
+    /// transaction is open and moved on by each insert, so that naming a ledger entry
+    /// doesn't scan the whole table every time. Forgotten when a row is deleted or renamed
+    /// and when the transaction ends.
+    pub(crate) last_inserted: RefCell<HashMap<String, i64>>,
 }
+
+/// A schema, a document name and a fieldname.
+pub(crate) type ValueKey = (String, String, String);
 
 impl DatabaseCore {
     pub fn new(conn: Connection, schema_map: SchemaMap) -> Self {
+        // Formulas and saves run the same few queries over and over.
+        conn.set_prepared_statement_cache_capacity(256);
         Self {
             conn,
             schema_map,
             device: None,
             user: "Admin".to_owned(),
+            values: RefCell::default(),
+            docs: RefCell::default(),
+            last_inserted: RefCell::default(),
         }
+    }
+
+    /// Forgets everything kept from reads in the open transaction.
+    pub(crate) fn forget_reads(&self) {
+        self.values.borrow_mut().clear();
+        self.docs.borrow_mut().clear();
+        self.last_inserted.borrow_mut().clear();
+    }
+
+    /// Forgets the values and documents read of `schema_name`, of its child tables and of
+    /// the schemas that have it as a child table, before a write to it.
+    pub(crate) fn forget_schema(&self, schema_name: &str) {
+        if self.values.borrow().is_empty() && self.docs.borrow().is_empty() {
+            return;
+        }
+        let mut written: Vec<&str> = self
+            .schema_map
+            .values()
+            .filter(|schema| {
+                schema.fields.iter().any(|f| {
+                    f.fieldtype == Some(FieldType::Table)
+                        && f.target.as_deref() == Some(schema_name)
+                })
+            })
+            .map(|schema| schema.name.as_str())
+            .collect();
+        written.push(schema_name);
+        // Its own child rows are written with it.
+        if let Some(schema) = self.schema_map.get(schema_name) {
+            written.extend(
+                schema
+                    .fields
+                    .iter()
+                    .filter(|f| f.fieldtype == Some(FieldType::Table))
+                    .filter_map(|f| f.target.as_deref()),
+            );
+        }
+        self.values
+            .borrow_mut()
+            .retain(|(name, _, _), _| !written.contains(&name.as_str()));
+        self.docs
+            .borrow_mut()
+            .retain(|(name, _), _| !written.contains(&name.as_str()));
     }
 
     pub fn schema_map(&self) -> &SchemaMap {
@@ -494,7 +559,7 @@ impl DatabaseCore {
         sql: &str,
         params: &[FilterValue],
     ) -> Result<Vec<IndexMap<String, RawValue>>, Error> {
-        let mut statement = self.conn.prepare(sql)?;
+        let mut statement = self.conn.prepare_cached(sql)?;
         let columns: Vec<String> = statement.column_names().map(|c| c.to_string()).collect();
         let mut rows = statement.query(rusqlite::params_from_iter(params))?;
         let mut out = Vec::new();
