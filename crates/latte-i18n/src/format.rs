@@ -291,7 +291,7 @@ pub fn parse_date(text: &str, format: &str, this_year: i16) -> Option<Date> {
     // A four-digit number is the year, wherever it is; written first, the month and day
     // follow it in that order, as in `2026.12.07`.
     if let Some(i) = numbers.iter().position(|n| n.len() == 4) {
-        year = year_of(numbers.remove(i));
+        year = Some(year_of(numbers.remove(i))?);
         if i == 0 && month.is_none() {
             order = vec!['M', 'd'];
         }
@@ -315,7 +315,8 @@ pub fn parse_date(text: &str, format: &str, this_year: i16) -> Option<Date> {
         match slot {
             'd' => day = number.parse().ok(),
             'M' => month = number.parse().ok(),
-            _ => year = year_of(number),
+            // A year that can't be read is a mistake, not this year.
+            _ => year = Some(year_of(number)?),
         }
     }
     Date::new(year.unwrap_or(this_year), month?, day?).ok()
@@ -349,6 +350,8 @@ mod tests {
             ("12/7", "MM/dd/yyyy", d(2025, 12, 7)),
             ("2026.12.07", "dd.MM.yyyy", d(2026, 12, 7)),
             ("31/02/2026", "dd/MM/yyyy", None),
+            ("7/12/123456", "dd/MM/yyyy", None),
+            ("7/12/99999", "dd/MM/yyyy", None),
             ("hello", "MMM d, y", None),
             ("7", "MMM d, y", None),
             ("", "MMM d, y", None),
