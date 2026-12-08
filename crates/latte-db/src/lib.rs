@@ -172,6 +172,48 @@ impl Database {
         to_doc_value_map(self.schema_map(), &self.pesa, schema_name, &raw)
     }
 
+    /// One field of a document, or of the single `schema_name` when `name` is the schema's
+    /// own name, as [`get_doc`](Self::get_doc) would give it; `None` if the document, the
+    /// field or its value isn't there. Reads only that field, so it doesn't load the whole
+    /// document and its child tables to look one value up.
+    pub fn get_value(
+        &self,
+        schema_name: &str,
+        name: &str,
+        fieldname: &str,
+    ) -> Result<Option<DocValue>, Error> {
+        let schema = self.core.schema(schema_name)?;
+        let Some(field) = schema.field(fieldname) else {
+            return Ok(None);
+        };
+        if field.fieldtype == Some(FieldType::Table) || field.computed {
+            let mut values = self.get_doc(schema_name, name)?;
+            return Ok(values.shift_remove(fieldname));
+        }
+
+        let raw = if schema.is_single {
+            let query = SingleValueQuery {
+                fieldname: fieldname.to_owned(),
+                parent: Some(schema_name.to_owned()),
+            };
+            self.core
+                .get_single_values(&[query])?
+                .pop()
+                .map(|single| single.value)
+        } else {
+            match self
+                .core
+                .get(schema_name, name, Some(&[fieldname]))?
+                .shift_remove(fieldname)
+            {
+                Some(FieldValue::Value(value)) => Some(value),
+                _ => None,
+            }
+        };
+        raw.map(|raw| to_doc_value(&raw, field, &self.pesa))
+            .transpose()
+    }
+
     /// Rows of a schema, as document values. See [`DatabaseCore::get_all`] for the options.
     pub fn get_all_docs(
         &self,

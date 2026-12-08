@@ -218,8 +218,7 @@ impl Fyo {
         fieldname: &str,
     ) -> Option<DocValue> {
         let name = name.unwrap_or(schema_name);
-        let mut values = self.db.get_doc(schema_name, name).ok()?;
-        values.shift_remove(fieldname)
+        self.db.get_value(schema_name, name, fieldname).ok()?
     }
 
     /// `DocHandler.isTemporaryName`.

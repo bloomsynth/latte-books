@@ -295,8 +295,8 @@ impl SetupWizard {
         };
         match setup::setup_instance(&path, &self.options, &session::device_id()) {
             Ok(_) => cx.emit(SetUp::Done(path)),
+            // A failed setup leaves no file (`setup_instance` removes what it made).
             Err(e) => {
-                let _ = std::fs::remove_file(&path);
                 self.error = Some(e.to_string());
                 cx.notify();
             }

@@ -220,3 +220,51 @@ fn the_company_name_can_be_changed_but_not_the_bank_or_country() {
         Some(text("Acme"))
     );
 }
+
+#[test]
+fn a_setup_that_fails_leaves_no_file() {
+    let file = TempFile::new("failed");
+    let mut options = SetupWizardOptions::for_country("India", date(2026, 10, 23));
+    options.company_name = "Acme".into();
+    let result = crate::setup::create_company(&file.0, &options, "test", |fyo| {
+        assert!(
+            fyo.get_value("AccountingSettings", None, "companyName")
+                .is_some()
+        );
+        Err(crate::Error::Value("stop".into()))
+    });
+    assert!(result.is_err());
+    assert!(!file.0.exists());
+}
+
+#[test]
+fn one_value_reads_as_the_whole_document_would() {
+    let file = TempFile::new("value");
+    let fyo = indian_company(&file);
+    for (schema_name, name) in [
+        ("AccountingSettings", "AccountingSettings"),
+        ("SystemSettings", "SystemSettings"),
+        ("Account", "Debtors"),
+        ("UOM", "Unit"),
+    ] {
+        let doc = fyo.db.get_doc(schema_name, name).unwrap();
+        let schema = &fyo.db.schema_map()[schema_name];
+        for field in &schema.fields {
+            assert_eq!(
+                fyo.db
+                    .get_value(schema_name, name, &field.fieldname)
+                    .unwrap(),
+                doc.get(&field.fieldname).cloned(),
+                "{schema_name}.{}",
+                field.fieldname
+            );
+        }
+    }
+    assert_eq!(fyo.db.get_value("Account", "Nobody", "name").unwrap(), None);
+    assert_eq!(
+        fyo.db
+            .get_value("Account", "Debtors", "noSuchField")
+            .unwrap(),
+        None
+    );
+}
