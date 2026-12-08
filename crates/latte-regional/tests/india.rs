@@ -1349,3 +1349,25 @@ fn settings_has_a_gst_tab_that_sets_up_the_reverse_charge() {
     assert!(!shown(&fyo));
     assert!(run(&mut fyo).unwrap().is_empty());
 }
+
+#[test]
+fn an_indian_companys_settings_have_a_gst_tab() {
+    let file = TempFile::new("form-gst-tab");
+    let mut fyo = indian_company(&file);
+    let doc = fyo.get_doc("AccountingSettings", None).unwrap();
+    let tabs = latte_core::views::field::form_layout(&fyo, &doc);
+    let names: Vec<&str> = tabs.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Main", "GST"]);
+    let gst: Vec<&str> = tabs[1]
+        .sections
+        .iter()
+        .flat_map(|s| s.fields.iter().map(|f| f.fieldname.as_str()))
+        .collect();
+    assert_eq!(gst, ["gstin", "gstReturnFiling"]);
+    assert!(
+        tabs[0]
+            .sections
+            .iter()
+            .all(|s| s.fields.iter().all(|f| f.fieldname != "gstin"))
+    );
+}

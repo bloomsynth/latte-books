@@ -1,11 +1,9 @@
 //! Country-specific fields, rules and reports.
 //!
-//! Port of `regional/` and `schemas/regional/` @ v0.36.0: `in` (GST, GSTR-1/2) and `ch`.
-//! Each country is a folder here with a [`Region`] of its own. Core reaches them only
-//! through that trait, once a program has called [`install`].
-//!
-//! The countries' code still lives in `latte-core` and `latte-schema` and moves here a
-//! piece at a time (docs/PLAN.md, "Country modules").
+//! Port of `regional/` and `schemas/regional/` @ v0.36.0: `in` (GST, GSTR-1, and Latte's
+//! GSTR-3B) and `ch`. Each country is a folder here with a [`Region`] of its own. Core
+//! reaches them only through that trait, once a program has called [`install`]; nothing
+//! outside this crate names a country (docs/PLAN.md, "Country modules").
 
 pub mod india;
 mod switzerland;
@@ -28,9 +26,11 @@ pub fn all() -> Vec<Arc<dyn Region>> {
     vec![Arc::new(india::India), Arc::new(switzerland::Switzerland)]
 }
 
-/// Lets core find the countries here. Each program calls it once, before opening a file.
+/// Lets core find the countries here, and `latte-schema` their schemas. Each program calls
+/// it once, before opening a file: a file opened before has no country's fields.
 pub fn install() {
     latte_core::region::install(region);
+    latte_schema::install_regional(|code| region(code).map(|r| r.schemas()).unwrap_or_default());
 }
 
 #[cfg(test)]

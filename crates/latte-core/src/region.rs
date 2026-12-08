@@ -11,6 +11,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use latte_schema::RegionalSchemas;
 use serde_json::{Map, Value};
 
 use crate::fyo::format::Formatter;
@@ -26,6 +27,13 @@ pub trait Region: Send + Sync {
     /// the community is shown as unverified until then.
     fn verified(&self) -> bool {
         false
+    }
+
+    /// The country's own schemas, laid over the app's when a file of the country is made or
+    /// opened. `latte-db` reads them below core, through the resolver [`install`] can't
+    /// reach, so `latte_regional::install` installs them in `latte-schema` too.
+    fn schemas(&self) -> RegionalSchemas {
+        RegionalSchemas::default()
     }
 
     /// `getRegionalModels`: the models of the country's own schemas, which win over the

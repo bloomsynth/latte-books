@@ -15,8 +15,11 @@
 mod sources;
 mod types;
 
+pub use sources::Source;
+
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::sync::OnceLock;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
@@ -205,11 +208,41 @@ fn get_core_schemas() -> Result<StubMap, Error> {
     Ok(clean_schemas(core_schema_map))
 }
 
+/// A country's own schemas, laid over the app's: Books' (`schemas/regional/<code>/`), then
+/// Latte's additions, as Books lays its regional schemas over the app's.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RegionalSchemas {
+    pub books: &'static [Source],
+    pub latte: &'static [Source],
+}
+
+/// Finds a country's schemas by its code.
+pub type RegionalSchemaResolver = fn(&str) -> RegionalSchemas;
+
+static REGIONAL: OnceLock<RegionalSchemaResolver> = OnceLock::new();
+
+/// Sets where a country's schemas come from: the country modules, which each program
+/// installs once at startup (`latte_regional::install`). Only the first call counts.
+/// Without it, every company gets the app's schemas alone, as a country without a module
+/// does.
+pub fn install_regional(resolver: RegionalSchemaResolver) {
+    let _ = REGIONAL.set(resolver);
+}
+
+/// The schemas of the country `country_code`, from the installed modules.
+fn regional(country_code: &str) -> RegionalSchemas {
+    REGIONAL
+        .get()
+        .map(|resolve| resolve(country_code))
+        .unwrap_or_default()
+}
+
 fn get_app_schemas(country_code: &str) -> Result<StubMap, Error> {
+    let regional = regional(country_code);
     let app_schema_map = get_map_from_list(sources::APP)?;
-    let regional_schema_map = get_map_from_list(sources::regional(country_code))?;
+    let regional_schema_map = get_map_from_list(regional.books)?;
     let combined_schemas = get_regional_combined_schemas(app_schema_map, regional_schema_map);
-    let latte_schema_map = get_map_from_list(sources::latte_regional(country_code))?;
+    let latte_schema_map = get_map_from_list(regional.latte)?;
     let combined_schemas = get_regional_combined_schemas(combined_schemas, latte_schema_map);
     let schema_map = get_abstract_combined_schemas(combined_schemas);
     Ok(clean_schemas(schema_map))
