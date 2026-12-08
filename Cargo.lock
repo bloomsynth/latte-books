@@ -4182,6 +4182,7 @@ dependencies = [
  "latte-core",
  "latte-db",
  "latte-schema",
+ "latte-templates",
  "serde_json",
 ]
 
@@ -4202,7 +4203,6 @@ dependencies = [
  "jiff",
  "latte-core",
  "latte-db",
- "latte-regional",
  "latte-schema",
  "serde_json",
 ]

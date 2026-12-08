@@ -3,13 +3,16 @@
 
 pub mod gstr;
 mod models;
+pub mod print;
 mod settings;
 mod setup;
 
 use std::sync::Arc;
 
-use latte_core::region::{Region, RegionReport, RegionReports, SettingsTab};
-use latte_core::{Error, Fyo, Model};
+use latte_core::fyo::format::Formatter;
+use latte_core::region::{Region, RegionReport, RegionReports, RegionTemplate, SettingsTab};
+use latte_core::{Doc, Error, Fyo, Model};
+use serde_json::{Map, Value};
 
 pub struct India;
 
@@ -58,5 +61,18 @@ impl Region for India {
 
     fn settings_tabs(&self) -> Vec<SettingsTab> {
         vec![settings::gst_tab()]
+    }
+
+    fn print_templates(&self) -> Vec<RegionTemplate> {
+        vec![print::self_invoice()]
+    }
+
+    fn print_values(
+        &self,
+        fyo: &Fyo,
+        formatter: &Formatter,
+        doc: &Doc,
+    ) -> Result<Map<String, Value>, Error> {
+        print::values(fyo, formatter, doc)
     }
 }

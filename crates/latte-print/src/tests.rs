@@ -131,7 +131,7 @@ fn a_company_without_gstin_prints() {
 /// the message it prints for a purchase with none.
 #[test]
 fn the_self_invoice_prints() {
-    let source = include_str!("../../latte-templates/src/templates/self_invoice.typ");
+    let source = include_str!("../../latte-regional/src/india/self_invoice.typ");
     let charge = |integrated: bool| {
         json!({
             "rows": [{ "item": "Claude subscription", "hsnCode": "998315",

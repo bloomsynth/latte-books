@@ -275,8 +275,9 @@ pub(crate) fn posting_amount(amount: Money, is_return: bool) -> Result<Money, Er
 }
 
 /// Posts a tax row: an invoice's on `debit`'s side (a purchase's) or the other (a
-/// sale's), and a return's on the opposite one. A row of the other sign, such as a reverse
-/// charge's RCM row (gstr/reverse_charge.rs), is taken off, so it goes on the other side.
+/// sale's), and a return's on the opposite one. A row of the other sign, such as the RCM
+/// row of India's reverse charge (in latte-regional), is taken off, so it goes on the
+/// other side.
 ///
 /// Books posts every row on its side as it is, so a taken-off row is a negative debit or
 /// credit. The balances are the same; Latte's ledger shows the row as what it is.

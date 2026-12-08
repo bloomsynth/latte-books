@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 latte-core.workspace = true
-latte-regional.workspace = true
 latte-db.workspace = true
 latte-schema.workspace = true
 jiff.workspace = true

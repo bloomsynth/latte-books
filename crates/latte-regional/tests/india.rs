@@ -1051,6 +1051,17 @@ fn a_reverse_charge_purchase_is_for_the_bill_and_posts_the_tax_owed() {
         ]
     );
 
+    // It also prints as its self-invoice, with the charge in its values.
+    let self_invoice = latte_regional::india::print::SELF_INVOICE;
+    let names = latte_templates::templates::template_names_for(&fyo, &doc);
+    assert_eq!(names.last().map(String::as_str), Some(self_invoice));
+    let template = latte_templates::templates::load(&mut fyo, self_invoice).unwrap();
+    assert_eq!(template.kind, "PurchaseInvoice");
+    let formatter = Formatter::new(&fyo).unwrap();
+    let values =
+        latte_templates::print_values(&mut fyo, &formatter, &doc, &|s| s.to_owned()).unwrap();
+    assert_eq!(values["doc"]["reverseCharge"]["integrated"], json!(true));
+
     let charge = reverse_charge::of_invoice(&fyo, &doc).unwrap().unwrap();
     assert_eq!(charge.taxable.float(), 1000.0);
     assert_eq!(charge.igst.float(), 180.0);

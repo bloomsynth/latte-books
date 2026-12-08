@@ -11,8 +11,11 @@
 
 use std::sync::{Arc, OnceLock};
 
+use serde_json::{Map, Value};
+
+use crate::fyo::format::Formatter;
 use crate::reports::Report;
-use crate::{Error, Fyo, Model};
+use crate::{Doc, Error, Fyo, Model};
 
 /// What one country adds: its fields, rules, setup records and reports.
 pub trait Region: Send + Sync {
@@ -47,6 +50,35 @@ pub trait Region: Send + Sync {
     fn settings_tabs(&self) -> Vec<SettingsTab> {
         Vec::new()
     }
+
+    /// Print templates of the country's own, offered beside the file's for the documents
+    /// they suit, such as India's self-invoice for a purchase under the reverse charge.
+    fn print_templates(&self) -> Vec<RegionTemplate> {
+        Vec::new()
+    }
+
+    /// Values of the country's own that a document's print template reads under `doc`,
+    /// such as a purchase's `reverseCharge` in India.
+    fn print_values(
+        &self,
+        _fyo: &Fyo,
+        _formatter: &Formatter,
+        _doc: &Doc,
+    ) -> Result<Map<String, Value>, Error> {
+        Ok(Map::new())
+    }
+}
+
+/// A print template of a country's own. It isn't a PrintTemplate row, so Frappe Books,
+/// which can't print it, never sees it.
+pub struct RegionTemplate {
+    pub name: &'static str,
+    /// The schema it prints, such as PurchaseInvoice.
+    pub schema: &'static str,
+    /// Its Typst source.
+    pub source: &'static str,
+    /// Whether a document is offered it.
+    pub offered: fn(&Fyo, &Doc) -> bool,
 }
 
 /// A tab of Settings of a country's own: the tab of a settings form that holds `field`,
