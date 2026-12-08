@@ -19,7 +19,8 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [0.1.0-beta.9] - 2026-12-08
 
-Create Demo and setting up a new company now take seconds, and big books stay quick.
+Create Demo and setting up a new company now take seconds, big books stay quick, and
+date fields are easier to use.
 
 ### Improvements
 
@@ -28,6 +29,13 @@ Create Demo and setting up a new company now take seconds, and big books stay qu
   part way, no half-made company file is left behind.
 - **Faster with large books.** Opening, saving, submitting and cancelling entries no
   longer slows down as your books grow.
+
+### Fixes
+
+- **Date fields.** Click anywhere in a date field to open the calendar, and the date you
+  pick sticks. You can also type a date the way it's shown, such as "Dec 25, 2026" or just
+  "Dec 25", then press Enter or Tab; Escape puts the old date back. Report date filters
+  work the same way.
 
 ## [0.1.0-beta.8] - 2026-11-27
 

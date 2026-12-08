@@ -288,6 +288,10 @@ pub struct FormPage {
     unfiltered: HashSet<Key>,
     /// The calendar open under a Date or Datetime control.
     picker: Option<(Key, Entity<DatePicker>, [Subscription; 2])>,
+    /// The Date or Datetime control being typed into. Until something is typed, a
+    /// focused date shows its value formatted over an empty input, so typing starts
+    /// afresh, and leaving it changes nothing.
+    date_typed: Option<Key>,
     /// The Color control whose swatches are open, and its Custom Hex input.
     color: Option<(Key, Entity<InputState>, Subscription)>,
     exchange: Option<ExchangeRate>,
@@ -381,6 +385,7 @@ impl FormPage {
             quick: None,
             unfiltered: HashSet::new(),
             picker: None,
+            date_typed: None,
             color: None,
             exchange: None,
             barcode: None,
@@ -699,7 +704,13 @@ impl FormPage {
             }
             match self.controls.get(&key) {
                 Some(Control::Input { state, .. }) => {
-                    let text = field::edit_text(&f, value.as_ref());
+                    // A date holds the text it shows, so nothing else flashes up when
+                    // it is focused.
+                    let text = if is_date(&f) {
+                        self.display(&key, &f, &self.session.borrow())
+                    } else {
+                        field::edit_text(&f, value.as_ref())
+                    };
                     state.update(cx, |input, cx| {
                         if !input.focus_handle(cx).is_focused(window) && input.value() != text {
                             input.set_value(text, window, cx);
@@ -1088,8 +1099,20 @@ impl FormPage {
                         .map(DocValue::Date)
                         .map_err(|e| e.to_string()),
                 };
+                // A pick replaces anything typed.
+                if this.date_typed.as_ref() == Some(&picked_key) {
+                    this.date_typed = None;
+                }
                 match value {
-                    Ok(value) => this.set_value(&picked_key, value, window, cx),
+                    Ok(value) => {
+                        this.set_value(&picked_key, value, window, cx);
+                        // Still in the input (a time can follow): the new date in it.
+                        if let Some(Control::Input { state, .. }) = this.controls.get(&picked_key)
+                            && state.focus_handle(cx).is_focused(window)
+                        {
+                            this.show_date(&picked_key, &picked_field, window, cx);
+                        }
+                    }
                     Err(e) => {
                         this.field_errors.insert(picked_key.clone(), e);
                         cx.notify();
@@ -1097,13 +1120,131 @@ impl FormPage {
                 }
             },
         );
-        let closed = cx.subscribe_in(&picker, window, |this, _, _: &PickerClosed, window, cx| {
-            this.picker = None;
-            // The typed text is shown formatted again.
-            window.blur(cx);
-            cx.notify();
-        });
+        let closed_key = key.clone();
+        let closed = cx.subscribe_in(
+            &picker,
+            window,
+            move |this, sender, _: &PickerClosed, window, cx| {
+                // Only the calendar still open: one closed already can report it late.
+                if !this.picker.as_ref().is_some_and(|(_, p, _)| p == sender) {
+                    return;
+                }
+                this.picker = None;
+                // Done with the date, unless the click went on to another control.
+                if let Some(Control::Input { state, .. }) = this.controls.get(&closed_key)
+                    && state.focus_handle(cx).is_focused(window)
+                {
+                    window.blur(cx);
+                }
+                cx.notify();
+            },
+        );
         self.picker = Some((key.clone(), picker, [picked, closed]));
+        cx.notify();
+    }
+
+    /// A click on a date control: the calendar opens (or closes, if open), and the input
+    /// takes the keyboard, so a date can be typed instead.
+    fn toggle_picker(&mut self, key: &Key, f: &Field, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker.as_ref().is_some_and(|(k, ..)| k == key) {
+            self.picker = None;
+            cx.notify();
+            return;
+        }
+        if let Some(Control::Input { state, .. }) = self.controls.get(key)
+            && !state.focus_handle(cx).is_focused(window)
+        {
+            state.update(cx, |input, cx| input.focus(window, cx));
+            if self.date_typed.as_ref() != Some(key) {
+                self.show_date(key, f, window, cx);
+            }
+        }
+        self.open_picker(key, f, window, cx);
+    }
+
+    /// What a Date or Datetime input does: on focus it holds the date as shown, selected;
+    /// the first key typed closes the calendar; Enter or leaving it reads what was typed,
+    /// and leaving it untouched changes nothing.
+    fn on_date_input(
+        &mut self,
+        key: &Key,
+        f: &Field,
+        state: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let typed = self.date_typed.as_ref() == Some(key);
+        match event {
+            InputEvent::Focus => {
+                if typed {
+                    // Back to put right what was typed.
+                    return;
+                }
+                self.show_date(key, f, window, cx);
+            }
+            InputEvent::Change => {
+                if !typed {
+                    self.date_typed = Some(key.clone());
+                    if self.picker.as_ref().is_some_and(|(k, ..)| k == key) {
+                        self.picker = None;
+                    }
+                    cx.notify();
+                }
+            }
+            InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                let blurred = matches!(event, InputEvent::Blur);
+                if typed {
+                    let mut text = state.read(cx).value().trim().to_string();
+                    // A date typed without a time keeps the time it had.
+                    if f.fieldtype == Some(FieldType::Datetime)
+                        && !text.is_empty()
+                        && !text.contains(':')
+                        && let Some(DocValue::Date(ts)) = self.current_value(key)
+                    {
+                        let time = ts.to_zoned_datetime(jiff::tz::TimeZone::system()).time();
+                        text = format!("{text} {}", time.strftime("%H:%M:%S"));
+                    }
+                    self.commit_text(key, f, &text, window, cx);
+                    if self.field_errors.contains_key(key) {
+                        // Left as typed, to be put right.
+                        return;
+                    }
+                    self.date_typed = None;
+                }
+                if blurred {
+                    // Formatted over it again; the input is filled anew on focus.
+                    cx.notify();
+                } else {
+                    self.show_date(key, f, window, cx);
+                }
+            }
+        }
+    }
+
+    /// The field a control is for.
+    fn field_of(&self, key: &Key) -> Option<Field> {
+        let s = self.session.borrow();
+        match key {
+            Key::Field(fieldname) => self.doc.schema().field(fieldname).cloned(),
+            Key::Cell(table, _, column) => self.doc.schema().field(table).and_then(|f| {
+                field::table_columns(&s.fyo, f)
+                    .into_iter()
+                    .find(|c| &c.fieldname == column)
+            }),
+        }
+    }
+
+    /// A focused date input holds its date as shown, all selected: typing replaces it,
+    /// and it can be edited in place.
+    fn show_date(&mut self, key: &Key, f: &Field, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.display(key, f, &self.session.borrow());
+        if let Some(Control::Input { state, .. }) = self.controls.get(key) {
+            state.update(cx, |input, cx| {
+                input.set_value(text, window, cx);
+                input.select_all(window, cx);
+            });
+        }
         cx.notify();
     }
 
@@ -1262,11 +1403,15 @@ impl FormPage {
                 let state = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
                 let key = key.clone();
                 let field = f.clone();
+                let is_date = is_date(f);
                 let subscription = cx.subscribe_in(
                     &state,
                     window,
                     move |this, state, event: &InputEvent, window, cx| {
-                        if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                        if is_date {
+                            this.on_date_input(&key, &field, state, event, window, cx);
+                        } else if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. })
+                        {
                             let text = state.read(cx).value().to_string();
                             this.commit_text(&key, &field, &text, window, cx);
                         }
@@ -2131,18 +2276,11 @@ impl FormPage {
             })
             .collect();
         for (key, text) in typed {
-            let field = {
-                let s = self.session.borrow();
-                match &key {
-                    Key::Field(fieldname) => self.doc.schema().field(fieldname).cloned(),
-                    Key::Cell(table, _, column) => self.doc.schema().field(table).and_then(|f| {
-                        field::table_columns(&s.fyo, f)
-                            .into_iter()
-                            .find(|c| &c.fieldname == column)
-                    }),
+            if let Some(field) = self.field_of(&key) {
+                // A date not typed into holds no text of its own (see `date_typed`).
+                if is_date(&field) && self.date_typed.as_ref() != Some(&key) {
+                    continue;
                 }
-            };
-            if let Some(field) = field {
                 self.commit_text(&key, &field, &text, window, cx);
             }
         }
@@ -3095,10 +3233,15 @@ impl FormPage {
         match self.controls.get(key) {
             Some(Control::Input { state, .. }) => {
                 let focused = state.focus_handle(cx).is_focused(window);
-                // Currency, numbers and dates show their formatted value until clicked
-                // (`Currency.vue`, `Date.vue`).
-                let formatted = (!focused && shows_formatted(f)).then(|| self.display(key, f, &s));
-                let is_date = matches!(f.fieldtype, Some(FieldType::Date | FieldType::Datetime));
+                // Currency and numbers show their formatted value until clicked
+                // (`Currency.vue`); dates until something is typed (`Date.vue`).
+                let is_date = is_date(f);
+                let shown_formatted = if is_date {
+                    !focused && self.date_typed.as_ref() != Some(key)
+                } else {
+                    !focused && shows_formatted(f)
+                };
+                let formatted = shown_formatted.then(|| self.display(key, f, &s));
                 let input = Input::new(state)
                     .appearance(false)
                     .h(px(32.))
@@ -3145,25 +3288,52 @@ impl FormPage {
                                 .child(if empty && !numeric { placeholder } else { text }),
                         )
                         .when(is_date, |d| {
-                            d.child(books::icon("calendar", px(16.), gray(600)))
+                            // Over the whole field and taking the press, so the input
+                            // under it can't put a caret in text that isn't shown.
+                            d.occlude()
+                                .child(books::icon("calendar", px(16.), gray(600)))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener({
+                                        let (key, f) = (key.clone(), f.clone());
+                                        move |this, _, window, cx| {
+                                            // `activateInput`: the input, and its picker.
+                                            this.toggle_picker(&key, &f, window, cx);
+                                            cx.stop_propagation();
+                                        }
+                                    }),
+                                )
                         })
-                        .on_click(cx.listener({
-                            let key = key.clone();
-                            let f = f.clone();
-                            move |this, _, window, cx| {
+                        .when(!is_date, |d| {
+                            d.on_click(cx.listener(move |_, _, window, cx| {
                                 state.focus_handle(cx).focus(window, cx);
-                                // `activateInput`: the input, and its picker.
-                                if is_date {
-                                    this.open_picker(&key, &f, window, cx);
-                                }
-                            }
-                        }))
+                            }))
+                        })
                 });
                 let picker = self
                     .picker
                     .as_ref()
                     .filter(|(k, ..)| k == key)
                     .map(|(_, picker, _)| anchored_picker(picker));
+                // In a focused date the calendar icon still opens and closes it.
+                let calendar = (is_date && overlay.is_none()).then(|| {
+                    div()
+                        .id(SharedString::from(format!("{key:?}-calendar")))
+                        .flex_none()
+                        .map(|d| if in_table { d.pr_2() } else { d.pr_3() })
+                        .cursor_pointer()
+                        .child(books::icon("calendar", px(16.), gray(600)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener({
+                                let (key, f) = (key.clone(), f.clone());
+                                move |this, _, window, cx| {
+                                    this.toggle_picker(&key, &f, window, cx);
+                                    cx.stop_propagation();
+                                }
+                            }),
+                        )
+                });
                 div()
                     .v_flex()
                     .relative()
@@ -3171,7 +3341,33 @@ impl FormPage {
                     .child(
                         frame
                             .relative()
-                            .child(div().flex_1().min_w_0().child(input))
+                            .when(is_date, |d| {
+                                // A click in the text, to edit it: the calendar closes,
+                                // and the input keeps the keyboard.
+                                d.on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener({
+                                        let key = key.clone();
+                                        move |this, _, _, cx| {
+                                            if this.picker.as_ref().is_some_and(|(k, ..)| *k == key)
+                                            {
+                                                this.picker = None;
+                                                cx.notify();
+                                            }
+                                        }
+                                    }),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    // Under a formatted date the input is unseen (its
+                                    // placeholder too), until it is clicked.
+                                    .when(is_date && overlay.is_some(), |d| d.opacity(0.))
+                                    .child(input),
+                            )
+                            .children(calendar)
                             .children(overlay),
                     )
                     .children(picker)
@@ -3901,6 +4097,11 @@ fn error_label(error: &latte_core::Error) -> &'static str {
     }
 }
 
+/// Date and Datetime fields, which open a calendar.
+fn is_date(f: &Field) -> bool {
+    matches!(f.fieldtype, Some(FieldType::Date | FieldType::Datetime))
+}
+
 /// Fields shown formatted until clicked into.
 fn shows_formatted(f: &Field) -> bool {
     matches!(
@@ -4265,6 +4466,12 @@ impl FormPage {
                 } else if self.picker.is_some() || self.color.is_some() {
                     self.picker = None;
                     self.color = None;
+                } else if let Some(key) = self.date_typed.take() {
+                    // What was typed is dropped, and the date shown as it was.
+                    self.field_errors.remove(&key);
+                    if let Some(f) = self.field_of(&key) {
+                        self.show_date(&key, &f, window, cx);
+                    }
                 } else if self.quick.is_some() {
                     self.close_quick(window, cx);
                 } else if !matches!(self.side, Side::None) {

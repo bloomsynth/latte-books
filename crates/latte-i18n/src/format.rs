@@ -232,6 +232,95 @@ pub fn format_datetime(datetime: DateTime, format: &str) -> String {
     out
 }
 
+/// A date typed by hand: `2026-12-07`, or as `format` shows dates (`Dec 7, 2026`,
+/// `07/12/2026`), with the month as a number or a name (`December`, `dec`), in any
+/// order the format gives, the parts separated by spaces or `/ - . ,`. Without a year
+/// it is `this_year`; a two-digit year is in the 2000s. `None` if it isn't a date. Not in
+/// Books, whose browser date input takes only its own segments.
+pub fn parse_date(text: &str, format: &str, this_year: i16) -> Option<Date> {
+    let text = text.trim();
+    if let Ok(date) = text.parse::<Date>() {
+        return Some(date);
+    }
+
+    // The order of the day, month and year in the format.
+    let mut order: Vec<char> = Vec::new();
+    for c in format.chars() {
+        let c = if c == 'L' { 'M' } else { c };
+        if matches!(c, 'd' | 'M' | 'y') && !order.contains(&c) {
+            order.push(c);
+        }
+    }
+    for c in ['d', 'M', 'y'] {
+        if !order.contains(&c) {
+            order.push(c);
+        }
+    }
+
+    let mut numbers: Vec<&str> = Vec::new();
+    let mut month_name = None;
+    for part in text
+        .split(|c: char| c.is_whitespace() || matches!(c, '/' | '-' | '.' | ','))
+        .filter(|p| !p.is_empty())
+    {
+        if part.chars().all(|c| c.is_ascii_digit()) {
+            numbers.push(part);
+        } else if part.chars().all(char::is_alphabetic) {
+            let lower = part.to_lowercase();
+            let is_month = |name: &&str| {
+                let name = name.to_lowercase();
+                lower.len() >= 3 && name.starts_with(&lower)
+            };
+            if let Some(i) = MONTHS.iter().position(is_month) {
+                if month_name.replace(i as i8 + 1).is_some() {
+                    return None;
+                }
+            } else if !WEEKDAYS.iter().any(is_month) {
+                return None;
+            }
+        } else {
+            return None;
+        }
+    }
+
+    let year_of = |text: &str| -> Option<i16> {
+        let year: i16 = text.parse().ok()?;
+        Some(if text.len() <= 2 { 2000 + year } else { year })
+    };
+    let (mut day, mut month, mut year) = (None, month_name, None);
+    // A four-digit number is the year, wherever it is; written first, the month and day
+    // follow it in that order, as in `2026.12.07`.
+    if let Some(i) = numbers.iter().position(|n| n.len() == 4) {
+        year = year_of(numbers.remove(i));
+        if i == 0 && month.is_none() {
+            order = vec!['M', 'd'];
+        }
+    }
+    let mut slots: Vec<char> = order
+        .into_iter()
+        .filter(|c| match c {
+            'd' => true,
+            'M' => month.is_none(),
+            _ => year.is_none(),
+        })
+        .collect();
+    // With fewer numbers than slots, the year is the one left out.
+    if numbers.len() < slots.len() {
+        slots.retain(|c| *c != 'y');
+    }
+    if numbers.len() != slots.len() {
+        return None;
+    }
+    for (slot, number) in slots.into_iter().zip(numbers) {
+        match slot {
+            'd' => day = number.parse().ok(),
+            'M' => month = number.parse().ok(),
+            _ => year = year_of(number),
+        }
+    }
+    Date::new(year.unwrap_or(this_year), month?, day?).ok()
+}
+
 fn month_index(date: Date) -> usize {
     usize::try_from(date.month() - 1).unwrap_or(0)
 }
@@ -243,6 +332,30 @@ fn weekday_index(date: Date) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_dates_are_read_as_the_format_shows_them() {
+        let d = |y, m, day| Some(jiff::civil::date(y, m, day));
+        for (text, format, want) in [
+            ("2026-12-07", "dd/MM/yyyy", d(2026, 12, 7)),
+            ("Dec 7, 2026", "MMM d, y", d(2026, 12, 7)),
+            ("December 7 2026", "MMM d, y", d(2026, 12, 7)),
+            ("7 dec 2026", "MMM d, y", d(2026, 12, 7)),
+            ("dec 7", "MMM d, y", d(2025, 12, 7)),
+            ("Mon, Dec 7, 2026", "EEE, MMM d, y", d(2026, 12, 7)),
+            ("07/12/2026", "dd/MM/yyyy", d(2026, 12, 7)),
+            ("7-12-26", "dd/MM/yyyy", d(2026, 12, 7)),
+            ("07/12/2026", "MM/dd/yyyy", d(2026, 7, 12)),
+            ("12/7", "MM/dd/yyyy", d(2025, 12, 7)),
+            ("2026.12.07", "dd.MM.yyyy", d(2026, 12, 7)),
+            ("31/02/2026", "dd/MM/yyyy", None),
+            ("hello", "MMM d, y", None),
+            ("7", "MMM d, y", None),
+            ("", "MMM d, y", None),
+        ] {
+            assert_eq!(parse_date(text, format, 2025), want, "{text} as {format}");
+        }
+    }
 
     #[test]
     fn numbers_take_the_locales_grouping() {
