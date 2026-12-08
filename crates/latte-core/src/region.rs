@@ -11,6 +11,8 @@
 
 use std::sync::{Arc, OnceLock};
 
+use crate::Model;
+
 /// What one country adds: its fields, rules, setup records and reports.
 pub trait Region: Send + Sync {
     /// The country code Books keeps in SystemSettings' `countryCode`, such as `"in"`.
@@ -20,6 +22,12 @@ pub trait Region: Send + Sync {
     /// the community is shown as unverified until then.
     fn verified(&self) -> bool {
         false
+    }
+
+    /// `getRegionalModels`: the models of the country's own schemas, which win over the
+    /// app's models of the same name (`DocHandler.registerModels`).
+    fn models(&self) -> Vec<(&'static str, Arc<dyn Model>)> {
+        Vec::new()
     }
 }
 

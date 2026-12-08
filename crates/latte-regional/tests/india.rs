@@ -1,20 +1,20 @@
-// Tests of India's regional models, the Address model and the GSTR reports.
+//! Tests of India's regional models, the Address model and the GSTR reports.
+
+mod common;
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use latte_db::DocValue;
 use serde_json::{Value, json};
 
-use crate::fyo::format::Formatter;
-use crate::fyo::model::types::DocContext;
-use crate::models::base_models::invoice::get_return_doc;
-use crate::models::helpers;
-use crate::models::invoice_tests::{posting, postings};
-use crate::reports::gstr::{Filing, Gstr, Gstr3b, Period, reverse_charge};
-use crate::reports::{FilterValue, RawValue, Report};
-use crate::setup_tests::{TempFile, indian_company};
-use crate::tests::{map, text};
-use crate::{Doc, Fyo};
+use common::{TempFile, indian_company, map, money, posting, postings, text};
+use latte_core::fyo::format::Formatter;
+use latte_core::fyo::model::types::DocContext;
+use latte_core::models::base_models::invoice::get_return_doc;
+use latte_core::models::helpers;
+use latte_core::reports::gstr::{Filing, Gstr, Gstr3b, Period, reverse_charge};
+use latte_core::reports::{FilterValue, RawValue, Report};
+use latte_core::{Doc, Fyo};
 
 #[test]
 fn an_indian_address_shows_its_parts_and_its_place_of_supply() {
@@ -738,7 +738,7 @@ fn gstr_1_export_takes_rates_from_the_tax_and_values_in_rupees() {
         .unwrap();
     doc.sync(&mut fyo).unwrap();
     doc.submit(&mut fyo).unwrap();
-    assert_eq!(crate::tests::money(&doc, "grandTotal"), "2.95");
+    assert_eq!(money(&doc, "grandTotal"), "2.95");
 
     let json = gstr_1(&fyo, date(2026, 8, 1), date(2026, 8, 31)).1.unwrap();
     assert_eq!(json["b2b"][0]["ctin"], "29AABCL1234A1Z5");
@@ -843,7 +843,7 @@ fn gstr_filing_follows_the_return_filing_setting() {
     };
     let periods = |report: &Gstr, fyo: &Fyo| -> Vec<(String, String)> {
         match report.filters(fyo).remove(1).kind {
-            crate::reports::FilterKind::Select(options) => options,
+            latte_core::reports::FilterKind::Select(options) => options,
             kind => panic!("{kind:?}"),
         }
     };

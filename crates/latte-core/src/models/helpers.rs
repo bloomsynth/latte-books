@@ -12,7 +12,7 @@ use crate::fyo::model::helpers::is_truthy;
 pub const DEFAULT_CURRENCY: &str = "INR";
 
 /// `numberSeriesDefaultsMap` in models/baseModels/Defaults/Defaults.ts.
-pub(crate) fn number_series_defaults_key(schema_name: &str) -> Option<&'static str> {
+pub fn number_series_defaults_key(schema_name: &str) -> Option<&'static str> {
     Some(match schema_name {
         "SalesInvoice" => "salesInvoiceNumberSeries",
         "PurchaseInvoice" => "purchaseInvoiceNumberSeries",
@@ -44,7 +44,7 @@ pub fn get_number_series(schema_name: &str, fyo: &Fyo) -> Option<String> {
 }
 
 /// `doc[fieldname]` as text, if it is text.
-pub(crate) fn text<'a>(doc: &'a Doc, fieldname: &str) -> Option<&'a str> {
+pub fn text<'a>(doc: &'a Doc, fieldname: &str) -> Option<&'a str> {
     match doc.get(fieldname) {
         Some(DocValue::Text(text)) => Some(text),
         _ => None,
@@ -52,7 +52,7 @@ pub(crate) fn text<'a>(doc: &'a Doc, fieldname: &str) -> Option<&'a str> {
 }
 
 /// `doc[fieldname]` as a number, if it is one.
-pub(crate) fn number(doc: &Doc, fieldname: &str) -> Option<f64> {
+pub fn number(doc: &Doc, fieldname: &str) -> Option<f64> {
     match doc.get(fieldname) {
         Some(DocValue::Number(number)) => Some(*number),
         _ => None,
@@ -60,7 +60,7 @@ pub(crate) fn number(doc: &Doc, fieldname: &str) -> Option<f64> {
 }
 
 /// `doc[fieldname]` as money, if it is money.
-pub(crate) fn money(doc: &Doc, fieldname: &str) -> Option<Money> {
+pub fn money(doc: &Doc, fieldname: &str) -> Option<Money> {
     match doc.get(fieldname) {
         Some(DocValue::Money(money)) => Some(money.clone()),
         _ => None,
@@ -68,12 +68,12 @@ pub(crate) fn money(doc: &Doc, fieldname: &str) -> Option<Money> {
 }
 
 /// `doc[fieldname] ?? fyo.pesa(0)`.
-pub(crate) fn money_or_zero(doc: &Doc, fieldname: &str, fyo: &Fyo) -> Money {
+pub fn money_or_zero(doc: &Doc, fieldname: &str, fyo: &Fyo) -> Money {
     money(doc, fieldname).unwrap_or_else(|| fyo.pesa().zero())
 }
 
 /// `fyo.singles[schema_name]?.[fieldname]`: a single's stored value.
-pub(crate) fn single_value(fyo: &Fyo, schema_name: &str, fieldname: &str) -> Option<DocValue> {
+pub fn single_value(fyo: &Fyo, schema_name: &str, fieldname: &str) -> Option<DocValue> {
     fyo.get_value(schema_name, None, fieldname)
 }
 
@@ -83,7 +83,7 @@ pub fn single_is_truthy(fyo: &Fyo, schema_name: &str, fieldname: &str) -> bool {
 }
 
 /// A single's value if it is text that isn't empty.
-pub(crate) fn single_text(fyo: &Fyo, schema_name: &str, fieldname: &str) -> Option<String> {
+pub fn single_text(fyo: &Fyo, schema_name: &str, fieldname: &str) -> Option<String> {
     match single_value(fyo, schema_name, fieldname) {
         Some(DocValue::Text(text)) if !text.is_empty() => Some(text),
         _ => None,
@@ -91,7 +91,7 @@ pub(crate) fn single_text(fyo: &Fyo, schema_name: &str, fieldname: &str) -> Opti
 }
 
 /// `fyo.singles.SystemSettings?.currency ?? DEFAULT_CURRENCY`.
-pub(crate) fn company_currency(fyo: &Fyo) -> String {
+pub fn company_currency(fyo: &Fyo) -> String {
     match single_value(fyo, "SystemSettings", "currency") {
         Some(DocValue::Text(currency)) => currency,
         _ => DEFAULT_CURRENCY.to_owned(),
@@ -100,7 +100,7 @@ pub(crate) fn company_currency(fyo: &Fyo) -> String {
 
 /// `fyo.getValue(schema_name, name, fieldname)` for a document named by a field: `None`
 /// if the field isn't set, as Books returns `undefined` for a null name.
-pub(crate) fn linked_value(
+pub fn linked_value(
     fyo: &Fyo,
     schema_name: &str,
     name: Option<&str>,
@@ -110,7 +110,7 @@ pub(crate) fn linked_value(
 }
 
 /// A `QueryFilter` written as Books writes one: `{ field: value, ... }`.
-pub(crate) fn query<const N: usize>(pairs: [(&str, Filter); N]) -> QueryFilter {
+pub fn query<const N: usize>(pairs: [(&str, Filter); N]) -> QueryFilter {
     pairs
         .into_iter()
         .map(|(field, filter)| (field.to_owned(), filter))
@@ -118,7 +118,7 @@ pub(crate) fn query<const N: usize>(pairs: [(&str, Filter); N]) -> QueryFilter {
 }
 
 /// `['in', values]`.
-pub(crate) fn one_of(values: &[&str]) -> Filter {
+pub fn one_of(values: &[&str]) -> Filter {
     Filter::list(
         "in",
         values

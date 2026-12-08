@@ -66,7 +66,12 @@ impl Fyo {
     /// (`initializeAndRegister`).
     pub fn with_models(db: Database) -> Self {
         let mut fyo = Self::new(db);
-        let regional_models = crate::models::regional_models(fyo.db.country_code());
+        let regional_models = fyo
+            .region
+            .models()
+            .into_iter()
+            .map(|(name, model)| (name.to_owned(), model))
+            .collect();
         fyo.register_models(crate::models::models(), regional_models);
         fyo
     }
