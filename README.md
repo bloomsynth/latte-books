@@ -54,6 +54,7 @@
   the reports your accountant asks for, in one app.
 - **Your data, on your computer.** Each company is a single file you own. There's no
   account and no cloud, unless you connect an AI assistant.
+- **Make it yours.** Four themes, from clean and simple to neon on black, plus Dark Mode.
 - **Free and open source.** Nothing to pay for, now or later, under the AGPL.
 - **Actively developed.** New features and fixes land every week, and the app updates
   itself in a click: see the [changelog](CHANGELOG.md).
@@ -106,6 +107,43 @@ documents start as drafts, and it asks you before posting anything to your accou
 Latte Books doesn't come with an AI or charge for one. You use the assistant you already
 have, and nothing is connected until you press Connect.
 
+## Make it yours
+
+Latte Books comes with four themes. Each one restyles the whole app, its colours, fonts
+and corners, not just an accent. Pick one in **Settings → Appearance**: it changes at
+once and stays for every company.
+
+<p align="center">
+  <img src="docs/images/themes.png" alt="The same dashboard in four themes, side by side in slanted bands: Default in white and gray, Retro in teal and cream, Geek in neon on black and Ledger on cream paper with green and red ink" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/theme-retro.png" alt="Sales Invoices in the Retro theme: a deep teal sidebar and title bar, cream pages and a yellow bar on the current row" width="100%"><br>
+      <strong>Retro.</strong> Classic desktop accounting: a deep teal sidebar and title bar,
+      cream pages, square corners and a yellow bar on the current row.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/theme-geek.png" alt="The dashboard in the Geek theme: neon cyan and magenta charts on near-black, in a coding font" width="100%"><br>
+      <strong>Geek.</strong> Neon green, cyan and magenta on near-black, all in JetBrains
+      Mono, a coding font.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/theme-ledger.png" alt="The Profit and Loss report in the Ledger theme: cream paper, a serif face, ink-green headings and a red margin rule" width="100%"><br>
+      <strong>Ledger.</strong> A paper account book: cream pages ruled in pale green, a red
+      margin rule, a serif face, and green and red ink.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/theme-dark.png" alt="The dashboard in the Default theme with Dark Mode on" width="100%"><br>
+      <strong>Default, light or dark.</strong> Clean and simple, in Inter. Turn on Dark
+      Mode beside the themes to draw it dark.
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 - **Sales and purchases:** quotes, invoices, payments, returns and journal entries,
@@ -126,6 +164,7 @@ have, and nothing is connected until you press Connect.
 - **Print to PDF** with templates you can edit, rendered by [Typst](https://typst.app/)
 - **Import** parties, items and documents from CSV files
 - **17 languages,** with community translations
+- **Four themes:** Default (light or dark), Retro, Geek and Ledger
 
 ## Status
 
