@@ -590,7 +590,7 @@ impl PosPage {
                         .p_2()
                         .border_1()
                         .border_color(gray(200))
-                        .rounded(books::RADIUS_MD)
+                        .rounded(books::radius_md())
                         .child(Input::new(&self.held_search).appearance(false).h(px(24.))),
                 )
                 .child(
@@ -1542,7 +1542,7 @@ impl PosPage {
                             .h_flex()
                             .gap_1()
                             .bg(gray(100))
-                            .rounded(books::RADIUS)
+                            .rounded(books::radius())
                             .child(div().w_7().h_flex().justify_end().child(page.to_string()))
                             .child(div().text_color(gray(600)).child("/"))
                             .child(div().w_7().child(pages.to_string())),
@@ -1557,7 +1557,9 @@ impl PosPage {
                     div()
                         .h_flex()
                         .when(!counts.is_empty(), |d| {
-                            d.border_1().border_color(gray(100)).rounded(books::RADIUS)
+                            d.border_1()
+                                .border_color(gray(100))
+                                .rounded(books::radius())
                         })
                         .children(counts.into_iter().map(|c| {
                             let selected = panel.count == c;
@@ -1567,7 +1569,7 @@ impl PosPage {
                                 .h_flex()
                                 .justify_center()
                                 .cursor_pointer()
-                                .when(selected, |d| d.bg(gray(100)).rounded(books::RADIUS))
+                                .when(selected, |d| d.bg(gray(100)).rounded(books::radius()))
                                 .child(c.map_or_else(|| t("All"), |c| c.to_string()))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(Overlay::Return(panel)) = &mut this.overlay {
@@ -1594,7 +1596,7 @@ impl PosPage {
                     .p_2()
                     .border_1()
                     .border_color(gray(200))
-                    .rounded(books::RADIUS_MD)
+                    .rounded(books::radius_md())
                     .child(Input::new(&self.return_search).appearance(false).h(px(24.))),
             )
             .child(rule().mt_2())
@@ -1758,7 +1760,7 @@ fn shift_table(
         .text_color(gray(900))
         .border_1()
         .border_color(gray(200))
-        .rounded(books::RADIUS_MD)
+        .rounded(books::radius_md())
         .child(header)
         .children(rows.into_iter().enumerate().map(|(i, cells)| {
             div()

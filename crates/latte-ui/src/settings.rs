@@ -22,6 +22,7 @@
 use std::collections::HashMap;
 
 use crate::books::{self, Text as _, black, gray, white};
+use crate::theme;
 use crate::widgets::{Button, DialogButton, Kind as DialogKind, Toast, dialog, show_toast};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -47,7 +48,11 @@ struct Tab {
     label: &'static str,
 }
 
-const TABS: [Tab; 6] = [
+/// Not in Books: Appearance, which shows no settings document but the theme and Dark
+/// Mode.
+const APPEARANCE: &str = "Appearance";
+
+const TABS: [Tab; 7] = [
     Tab {
         id: "AccountingSettings",
         schema: "AccountingSettings",
@@ -72,6 +77,11 @@ const TABS: [Tab; 6] = [
         id: "PrintSettings",
         schema: "PrintSettings",
         label: "Print",
+    },
+    Tab {
+        id: APPEARANCE,
+        schema: "",
+        label: "Appearance",
     },
     Tab {
         id: "SystemSettings",
@@ -155,7 +165,7 @@ impl SettingsPage {
                 "POSSettings" => pos,
                 _ => true,
             })
-            .filter(|t| s.fyo.schema(t.schema).is_some())
+            .filter(|t| t.id == APPEARANCE || s.fyo.schema(t.schema).is_some())
             .copied()
             .collect();
         tabs.splice(1.min(tabs.len())..1.min(tabs.len()), region_tabs);
@@ -176,6 +186,10 @@ impl SettingsPage {
             return;
         };
         self.tab = id;
+        if id == APPEARANCE {
+            cx.notify();
+            return;
+        }
         if !self.forms.contains_key(schema) {
             match FormPage::build(&self.session, schema, None, latte_db::DocValueMap::new()) {
                 Ok(doc) => {
@@ -298,6 +312,154 @@ impl SettingsPage {
             }
         }
         Some(panel)
+    }
+
+    /// Not in Books: Appearance's Theme, a card for each theme (`crate::theme`). A theme
+    /// is used as soon as it is picked, and kept in Latte's config, not in the file.
+    fn themes(&self, cx: &mut Context<Self>) -> Div {
+        let current = theme::current();
+        let cards = theme::ThemeId::ALL.into_iter().map(|id| {
+            let palette = id.palette(false);
+            let picked = id == current;
+            let sidebar = palette
+                .sidebar
+                .as_ref()
+                .map_or(palette.grays[0], |s| s.background);
+            let accent = palette
+                .sidebar
+                .as_ref()
+                .map_or(palette.grays[9], |s| s.mark);
+            let page = if palette.dark {
+                palette.grays[11]
+            } else {
+                palette.page
+            };
+            let ink = if palette.dark {
+                palette.grays[2]
+            } else {
+                palette.ink
+            };
+            // A small picture of the theme: its sidebar, a page with a heading and a
+            // row, and its accent.
+            let preview = div()
+                .h_flex()
+                .h(px(56.))
+                .w_full()
+                .rounded(books::radius())
+                .overflow_hidden()
+                .border_1()
+                .border_color(gray(200))
+                .child(
+                    div()
+                        .w(px(28.))
+                        .h_full()
+                        .bg(books::hex(sidebar))
+                        .border_l_4()
+                        .border_color(books::hex(accent)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .v_flex()
+                        .gap_1()
+                        .p_2()
+                        .bg(books::hex(page))
+                        .child(div().h(px(6.)).w(px(48.)).bg(books::hex(ink)))
+                        .child(div().h(px(4.)).w(px(72.)).bg(books::hex(palette.grays[4])))
+                        .child(div().h(px(4.)).w(px(56.)).bg(books::hex(palette.grays[4]))),
+                );
+            div()
+                .id(id.key())
+                .v_flex()
+                .w(px(130.))
+                .gap_1()
+                .p_2()
+                .cursor_pointer()
+                .rounded(books::radius_lg())
+                .border_2()
+                .border_color(if picked { black() } else { gray(200) })
+                .hover(|d| d.bg(gray(50)))
+                .child(preview)
+                .child(
+                    div()
+                        .text_13()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gray(900))
+                        .child(t(id.label())),
+                )
+                .child(
+                    div()
+                        .text_11()
+                        .text_color(gray(600))
+                        .child(t(id.description())),
+                )
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    theme::choose(id, cx);
+                    cx.notify();
+                }))
+        });
+        div()
+            .v_flex()
+            .p_4()
+            .gap_2()
+            .child(
+                div()
+                    .text_13()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(gray(900))
+                    .child(t("Theme")),
+            )
+            .child(div().flex().flex_row().flex_wrap().gap_2().children(cards))
+    }
+
+    /// Appearance's Dark Mode: SystemSettings' `darkMode`, saved and used at once. The
+    /// Default theme follows it; the others have their own light or dark.
+    fn dark_mode(&self, cx: &mut Context<Self>) -> Div {
+        let on = self.session.borrow().dark_mode();
+        let follows = theme::current() == theme::ThemeId::Default;
+        div()
+            .v_flex()
+            .p_4()
+            .gap_2()
+            .border_t_1()
+            .border_color(gray(200))
+            .child(
+                div()
+                    .id("dark-mode")
+                    .h_flex()
+                    .gap_2()
+                    .cursor_pointer()
+                    .child(crate::widgets::check_box(on))
+                    .child(div().text_13().text_color(gray(800)).child(t("Dark Mode")))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.set_dark_mode(!on, window, cx)),
+                    ),
+            )
+            .child(div().text_12().text_color(gray(600)).child(t(if follows {
+                "Draws the Default theme dark."
+            } else {
+                "Used by the Default theme. The other themes keep their own colours."
+            })))
+    }
+
+    fn set_dark_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = {
+            let mut s = self.session.borrow_mut();
+            let fyo = &mut s.fyo;
+            fyo.get_doc("SystemSettings", None)
+                .and_then(|mut doc| doc.set_and_sync(fyo, "darkMode", latte_db::DocValue::Bool(on)))
+        };
+        match saved {
+            Ok(()) => {
+                // System's form holds the document as it was; it is loaded again when shown.
+                self.forms.remove("SystemSettings");
+                books::set_dark(on, cx);
+            }
+            Err(e) => self.error = Some(e.to_string()),
+        }
+        let _ = window;
+        cx.notify();
     }
 
     /// Not in Books: System's Updates, which Latte keeps in its config, not in the file
@@ -504,7 +666,7 @@ impl Render for SettingsPage {
                 .flex_none()
                 .px_4()
                 .pb_4()
-                .gap_8()
+                .gap_6()
                 .border_t_1()
                 .border_color(gray(200))
                 .bg(white())
@@ -535,7 +697,7 @@ impl Render for SettingsPage {
             .bg(white())
             .border_1()
             .border_color(gray(200))
-            .rounded(books::RADIUS_LG)
+            .rounded(books::radius_lg())
             .shadow(books::shadow_lg())
             .overflow_hidden()
             .child(form_header)
@@ -546,6 +708,9 @@ impl Render for SettingsPage {
                     .min_h_0()
                     .overflow_y_scroll()
                     .children(self.forms.get(self.schema()).cloned())
+                    .when(self.tab == APPEARANCE, |d| {
+                        d.child(self.themes(cx)).child(self.dark_mode(cx))
+                    })
                     .children(self.region_sections(cx))
                     .when(self.tab == "SystemSettings", |d| {
                         d.child(self.updates(cx)).child(self.advanced(cx))

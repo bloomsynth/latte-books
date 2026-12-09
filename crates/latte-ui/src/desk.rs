@@ -27,7 +27,7 @@
 //! Differences from Books: Shift+Backspace and Shift+H do nothing while typing in a field;
 //! Books' Shift+Backspace goes back even then.
 
-use crate::books::{self, Text as _, black, gray, pick, raw_gray, white};
+use crate::books::{self, Text as _, gray, white};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -461,10 +461,8 @@ impl Desk {
 
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let company = self.session.borrow().company_name();
-        // `hover:bg-gray-100 dark:hover:bg-gray-875`, and the current entry's
-        // `border-gray-800 dark:border-gray-100`.
-        let hover = pick(raw_gray(100), raw_gray(875));
-        let mark = pick(raw_gray(800), raw_gray(100));
+        let colors = books::sidebar_colors();
+        let (hover, active_bg, mark) = (colors.hover, colors.active, colors.mark);
         let mut children: Vec<AnyElement> = Vec::new();
         for (g, group) in self.groups.iter().enumerate() {
             let open = self.group_is_open(group);
@@ -480,7 +478,7 @@ impl Desk {
                     .cursor_pointer()
                     .hover(|d| d.bg(hover))
                     .when(marked, |d| {
-                        d.bg(hover).border_l_4().border_color(mark).pl(px(12.))
+                        d.bg(active_bg).border_l_4().border_color(mark).pl(px(12.))
                     })
                     .child(
                         img(books::sidebar_icon(group.icon, open))
@@ -492,9 +490,9 @@ impl Desk {
                             .ml_2()
                             .text_14()
                             .text_color(if marked {
-                                pick(raw_gray(900), raw_gray(25))
+                                colors.active_group
                             } else {
-                                pick(raw_gray(700), raw_gray(300))
+                                colors.group
                             })
                             .child(t(&group.label)),
                     )
@@ -519,15 +517,13 @@ impl Desk {
                         .cursor_pointer()
                         .hover(|d| d.bg(hover))
                         .when(active, |d| {
-                            d.bg(hover)
-                                .text_color(pick(raw_gray(900), raw_gray(100)))
+                            d.bg(active_bg)
+                                .text_color(colors.active_item)
                                 .border_l_4()
                                 .border_color(mark)
                                 .pl(px(36.))
                         })
-                        .when(!active, |d| {
-                            d.text_color(pick(raw_gray(700), raw_gray(400)))
-                        })
+                        .when(!active, |d| d.text_color(colors.item))
                         .child(t(&item.label))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open(Nav::Route(route.clone()), true, window, cx)
@@ -536,11 +532,7 @@ impl Desk {
                 );
             }
         }
-        // `text-gray-600 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-400`.
-        let (link_color, link_hover) = (
-            pick(raw_gray(600), raw_gray(500)),
-            pick(raw_gray(800), raw_gray(400)),
-        );
+        let (link_color, link_hover) = (colors.link, colors.link_hover);
         let link = |id: &'static str, icon: &'static str, label: &str| {
             div()
                 .id(id)
@@ -565,9 +557,9 @@ impl Desk {
             .flex_none()
             .py_2()
             .justify_between()
-            .bg(pick(raw_gray(25), raw_gray(900)))
+            .bg(colors.background)
             .border_r_1()
-            .border_color(gray(200))
+            .border_color(colors.border)
             .child(
                 div()
                     .v_flex()
@@ -579,7 +571,7 @@ impl Desk {
                             .mt_2()
                             .mb_4()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(pick(black(), raw_gray(200)))
+                            .text_color(colors.company)
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .child(company),
@@ -641,7 +633,7 @@ impl Desk {
                     .child(
                         div()
                             .text_12()
-                            .text_color(pick(raw_gray(500), raw_gray(600)))
+                            .text_color(colors.version)
                             .child(format!("v{}", latte_core::VERSION)),
                     )
                     // Not in Books: a newer version to update to (`crate::updater`).
@@ -667,7 +659,7 @@ impl Desk {
                     .right_0()
                     .m_4()
                     .p_1()
-                    .rounded(books::RADIUS)
+                    .rounded(books::radius())
                     .cursor_pointer()
                     .hover(|d| d.bg(hover))
                     .tooltip(sidebar_tooltip)
@@ -843,7 +835,7 @@ impl Render for Desk {
                         .left_0()
                         .m_4()
                         .p_1()
-                        .rounded(books::RADIUS)
+                        .rounded(books::radius())
                         .border_1()
                         .border_color(gray(200))
                         .bg(white())

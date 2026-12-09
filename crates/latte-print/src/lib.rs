@@ -32,7 +32,7 @@ pub use latte_templates::{
     LIBRARY, PrintTemplate, convert, hints, in_words, is_html, print_values, templates,
     translated_strings,
 };
-pub use world::font_families;
+pub use world::{SERIF_BOLD, SERIF_REGULAR, font_families};
 
 /// A template's own file, as its errors name it.
 const TEMPLATE_PATH: &str = "/template.typ";

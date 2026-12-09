@@ -58,7 +58,7 @@ impl PosPage {
             .bg(white())
             .border_1()
             .border_color(gray(200))
-            .rounded(books::RADIUS_MD)
+            .rounded(books::radius_md())
             .child(
                 div()
                     .v_flex()
@@ -87,7 +87,7 @@ impl PosPage {
         let picture = match self.images.get(&item.name) {
             Some(image) => img(image.clone())
                 .size_full()
-                .rounded(books::RADIUS_LG)
+                .rounded(books::radius_lg())
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             None => div()
@@ -95,7 +95,7 @@ impl PosPage {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(books::RADIUS_LG)
+                .rounded(books::radius_lg())
                 .bg(gray(100))
                 .child(
                     div()
@@ -391,7 +391,7 @@ impl PosPage {
                 .bg(white())
                 .border_1()
                 .border_color(gray(200))
-                .rounded(books::RADIUS_MD)
+                .rounded(books::radius_md())
         };
         div()
             .v_flex()

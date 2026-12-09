@@ -5,17 +5,16 @@
 //! rem stays at 16px, as in a browser, so GPUI's spacing (`p_4` is 1rem) is Tailwind's.
 
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
 
-/// Whether the app is drawn dark (SystemSettings' `darkMode`, `src/utils/theme.ts`).
-static DARK: AtomicBool = AtomicBool::new(false);
+use crate::theme::{self, ThemeId};
 
-/// Whether Books' `dark:` colours are in use.
+/// Whether Books' `dark:` colours are in use: Dark Mode (SystemSettings' `darkMode`,
+/// `src/utils/theme.ts`) in the Default theme, or a dark theme.
 pub fn is_dark() -> bool {
-    DARK.load(Ordering::Relaxed)
+    theme::palette().dark
 }
 
 /// `light` normally, `dark` in dark mode: a Books class and its `dark:` variant.
@@ -30,18 +29,23 @@ pub fn hex(rgb: u32) -> Hsla {
 
 /// `colors.black`: Books' text and primary button colour; `dark:text-white`.
 pub fn black() -> Hsla {
-    pick(hex(0x1E293B), hex(0xFFFFFF))
+    hex(theme::palette().ink)
+}
+
+/// Text on a [`black`] button: white, `dark:text-black`.
+pub fn on_black() -> Hsla {
+    hex(theme::palette().on_ink)
 }
 
 /// White: a page's background, `dark:bg-gray-875`.
 pub fn white() -> Hsla {
-    pick(hex(0xFFFFFF), raw_gray(875))
+    pick(hex(theme::palette().page), raw_gray(875))
 }
 
 /// What floats over a page (`Modal.vue`, `Dialog.vue`, `Popover.vue`, `Toast.vue`,
 /// `Dropdown.vue`): white, `dark:bg-gray-850`.
 pub fn surface() -> Hsla {
-    pick(hex(0xFFFFFF), raw_gray(850))
+    pick(hex(theme::palette().surface), raw_gray(850))
 }
 
 /// The `dark:` shade Books most often pairs with a light gray across its components:
@@ -75,24 +79,30 @@ pub fn gray(shade: u16) -> Hsla {
     }
 }
 
-/// A gray of `colors.json` as it is, whatever the mode.
+/// A gray of the theme (Books' are `colors.json`'s) as it is, whatever the mode.
 pub fn raw_gray(shade: u16) -> Hsla {
-    hex(match shade {
-        25 => 0xFBFBFB,
-        50 => 0xF8F8F8,
-        100 => 0xF3F3F3,
-        200 => 0xEDEDED,
-        300 => 0xE2E2E2,
-        400 => 0xC7C7C7,
-        500 => 0x999999,
-        600 => 0x7C7C7C,
-        700 => 0x525252,
-        800 => 0x383838,
-        850 => 0x282828,
-        875 => 0x212121,
-        890 => 0x1C1C1C,
-        _ => 0x171717,
-    })
+    hex(raw_gray_rgb(theme::palette(), shade))
+}
+
+/// A palette's gray, as `0xRRGGBB`.
+fn raw_gray_rgb(palette: &theme::Palette, shade: u16) -> u32 {
+    let i = match shade {
+        25 => 0,
+        50 => 1,
+        100 => 2,
+        200 => 3,
+        300 => 4,
+        400 => 5,
+        500 => 6,
+        600 => 7,
+        700 => 8,
+        800 => 9,
+        850 => 10,
+        875 => 11,
+        890 => 12,
+        _ => 13,
+    };
+    palette.grays[i]
 }
 
 /// A shade of one of Books' named colours (`getValidColor`); unknown names are gray. In
@@ -121,6 +131,10 @@ pub fn dark_color_shade(shade: u16) -> u16 {
 
 /// A named colour's shade as it is, whatever the mode.
 pub fn raw_color(name: &str, shade: u16) -> Hsla {
+    let i = (shade / 100).clamp(1, 9) as usize - 1;
+    if let Some((_, shades)) = theme::palette().colors.iter().find(|(n, _)| *n == name) {
+        return hex(shades[i]);
+    }
     let shades: [u32; 9] = match name {
         "red" => [
             0xFFF0F0, 0xFCD7D7, 0xF9C6C6, 0xEB9091, 0xE03636, 0xCC2929, 0xB52A2A, 0x941F1F,
@@ -160,7 +174,6 @@ pub fn raw_color(name: &str, shade: u16) -> Hsla {
         ],
         _ => return raw_gray(shade),
     };
-    let i = (shade / 100).clamp(1, 9) as usize - 1;
     hex(shades[i])
 }
 
@@ -205,12 +218,33 @@ pub trait Text: Styled + Sized {
 
 impl<T: Styled> Text for T {}
 
-/// `rounded`: 5px.
-pub const RADIUS: Pixels = px(5.);
-/// `rounded-md`: 6px.
-pub const RADIUS_MD: Pixels = px(6.);
-/// `rounded-lg`: 8px.
-pub const RADIUS_LG: Pixels = px(8.);
+/// `rounded`: 5px, or the theme's.
+pub fn radius() -> Pixels {
+    px(5. * theme::palette().roundness)
+}
+/// `rounded-md`: 6px, or the theme's.
+pub fn radius_md() -> Pixels {
+    px(6. * theme::palette().roundness)
+}
+/// `rounded-lg`: 8px, or the theme's.
+pub fn radius_lg() -> Pixels {
+    px(8. * theme::palette().roundness)
+}
+
+/// The page header's background and title, when the theme draws it its own way.
+pub fn header_colors() -> Option<(Hsla, Hsla)> {
+    theme::palette().header.map(|(bg, fg)| (hex(bg), hex(fg)))
+}
+
+/// Muted text in the page header: `text`, or the theme's header text, softened.
+pub fn header_muted(text: Hsla) -> Hsla {
+    header_colors().map_or(text, |(_, fg)| fg.opacity(0.75))
+}
+
+/// A hovered or selected row's background: `hover`, or the theme's highlight.
+pub fn row_highlight(hover: Hsla) -> Hsla {
+    theme::palette().highlight.map_or(hover, hex)
+}
 
 /// `--h-row-largest`, a page header's height.
 pub const H_PAGE_HEADER: Pixels = px(64.);
@@ -239,34 +273,51 @@ pub fn shadow_lg() -> Vec<BoxShadow> {
     ]
 }
 
-/// Inter, which Books bundles; Latte bundles the same font.
-const FONTS: [&[u8]; 4] = [
+/// Inter, which Books bundles; Latte bundles the same font. Then the Geek theme's
+/// JetBrains Mono.
+const FONTS: [&[u8]; 8] = [
     include_bytes!("../fonts/Inter-Regular.otf"),
     include_bytes!("../fonts/Inter-Medium.otf"),
     include_bytes!("../fonts/Inter-SemiBold.otf"),
     include_bytes!("../fonts/Inter-Bold.otf"),
+    include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-SemiBold.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Bold.ttf"),
 ];
 
-/// Loads Inter and sets gpui-kit's theme to Books' colours, so its inputs, popovers and
-/// scrollbars match the screens drawn here.
+/// Loads the fonts and sets gpui-kit's theme to the chosen theme's colours, so its
+/// inputs, popovers and scrollbars match the screens drawn here.
 pub fn init(cx: &mut App) {
+    // The Ledger theme's Liberation Serif, which the print templates bundle already.
+    let serif = [latte_print::SERIF_REGULAR, latte_print::SERIF_BOLD];
     cx.text_system()
-        .add_fonts(FONTS.iter().map(|f| Cow::Borrowed(*f)).collect())
+        .add_fonts(
+            FONTS
+                .iter()
+                .chain(serif.iter())
+                .map(|f| Cow::Borrowed(*f))
+                .collect(),
+        )
         .ok();
+    theme::set(theme::saved(), false);
     apply_theme(cx);
 }
 
-/// `setDarkMode`: draws the app light or dark from now on.
+/// `setDarkMode`: draws the app light or dark from now on, in the Default theme.
 pub fn set_dark(dark: bool, cx: &mut App) {
-    if dark == is_dark() {
-        return;
-    }
-    DARK.store(dark, Ordering::Relaxed);
-    apply_theme(cx);
-    cx.refresh_windows();
+    apply(theme::current(), dark, cx);
 }
 
-/// gpui-kit's theme in Books' colours for the mode.
+/// Draws the app in `id`, with Dark Mode `dark`, from now on.
+pub fn apply(id: ThemeId, dark: bool, cx: &mut App) {
+    if theme::set(id, dark) {
+        apply_theme(cx);
+        cx.refresh_windows();
+    }
+}
+
+/// gpui-kit's theme in the chosen theme's colours.
 fn apply_theme(cx: &mut App) {
     let mode = if is_dark() {
         ThemeMode::Dark
@@ -275,10 +326,10 @@ fn apply_theme(cx: &mut App) {
     };
     Theme::change(mode, None, cx);
     let theme = Theme::global_mut(cx);
-    theme.font_family = "Inter".into();
+    theme.font_family = crate::theme::palette().font.into();
     theme.font_size = px(16.);
-    theme.radius = RADIUS;
-    theme.radius_lg = RADIUS_LG;
+    theme.radius = radius();
+    theme.radius_lg = radius_lg();
     theme.shadow = false;
     theme.focus_ring = false;
     let c = &mut theme.colors;
@@ -296,7 +347,7 @@ fn apply_theme(cx: &mut App) {
     c.primary = pick(black(), raw_gray(300));
     c.primary_hover = c.primary;
     c.primary_active = c.primary;
-    c.primary_foreground = pick(hex(0xFFFFFF), hex(0x1E293B));
+    c.primary_foreground = on_black();
     c.secondary = gray(200);
     c.secondary_hover = gray(200);
     c.secondary_active = gray(300);
@@ -304,7 +355,7 @@ fn apply_theme(cx: &mut App) {
     c.popover = surface();
     c.popover_foreground = gray(900);
     c.list = white();
-    c.list_hover = gray(100);
+    c.list_hover = row_highlight(gray(100));
     c.list_active = gray(100);
     c.list_active_border = gray(100);
     c.list_even = white();
@@ -312,7 +363,7 @@ fn apply_theme(cx: &mut App) {
     c.table = white();
     c.table_head = white();
     c.table_head_foreground = gray(600);
-    c.table_hover = gray(50);
+    c.table_hover = row_highlight(gray(50));
     c.table_active = gray(100);
     c.table_active_border = gray(100);
     c.table_even = white();
@@ -522,11 +573,82 @@ static OWN: &[(&str, &[u8])] = &[
     feather!("x-circle"),
 ];
 
+/// The sidebar's colours: Books' grays, or the theme's own.
+pub struct SidebarColors {
+    pub background: Hsla,
+    pub border: Hsla,
+    pub company: Hsla,
+    /// A group's and an item's label.
+    pub group: Hsla,
+    pub item: Hsla,
+    pub hover: Hsla,
+    /// The current page's row, its label and the mark at its left.
+    pub active: Hsla,
+    pub active_group: Hsla,
+    pub active_item: Hsla,
+    pub mark: Hsla,
+    pub link: Hsla,
+    pub link_hover: Hsla,
+    pub version: Hsla,
+}
+
+/// The sidebar's colours (`Sidebar.vue`), as the theme draws them.
+pub fn sidebar_colors() -> SidebarColors {
+    match &theme::palette().sidebar {
+        Some(s) => SidebarColors {
+            background: hex(s.background),
+            border: hex(s.border),
+            company: hex(s.company),
+            group: hex(s.text),
+            item: hex(s.text).opacity(0.85),
+            hover: hex(s.hover),
+            active: hex(s.active),
+            active_group: hex(s.active_text),
+            active_item: hex(s.active_text),
+            mark: hex(s.mark),
+            link: hex(s.link),
+            link_hover: hex(s.link_hover),
+            version: hex(s.link),
+        },
+        // `hover:bg-gray-100 dark:hover:bg-gray-875`, and the current entry's
+        // `border-gray-800 dark:border-gray-100`.
+        None => SidebarColors {
+            background: pick(raw_gray(25), raw_gray(900)),
+            border: gray(200),
+            company: pick(black(), raw_gray(200)),
+            group: pick(raw_gray(700), raw_gray(300)),
+            item: pick(raw_gray(700), raw_gray(400)),
+            hover: pick(raw_gray(100), raw_gray(875)),
+            active: pick(raw_gray(100), raw_gray(875)),
+            active_group: pick(raw_gray(900), raw_gray(25)),
+            active_item: pick(raw_gray(900), raw_gray(100)),
+            mark: pick(raw_gray(800), raw_gray(100)),
+            // `text-gray-600 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-400`.
+            link: pick(raw_gray(600), raw_gray(500)),
+            link_hover: pick(raw_gray(800), raw_gray(400)),
+            version: pick(raw_gray(500), raw_gray(600)),
+        },
+    }
+}
+
 /// A sidebar group's icon (`Icon.vue`), in the grays `Icons/base.vue` gives it for the
 /// mode.
 pub fn sidebar_icon(name: &str, active: bool) -> SharedString {
     let state = if active { "active" } else { "inactive" };
-    let dir = if is_dark() { "sidebar-dark" } else { "sidebar" };
+    let id = theme::current();
+    let dir = if theme::palette().sidebar.is_some() {
+        format!("theme/{}/sidebar", id.key())
+    } else if id != ThemeId::Default {
+        format!(
+            "theme/{}/{}",
+            id.key(),
+            if is_dark() { "sidebar-dark" } else { "sidebar" }
+        )
+    } else if is_dark() {
+        "sidebar-dark".into()
+    } else {
+        "sidebar".into()
+    };
     SharedString::from(format!("books/{dir}/{name}-{state}.svg"))
 }
 
@@ -563,11 +685,80 @@ fn dark_sidebar_svg(svg: &[u8], active: bool) -> Vec<u8> {
 /// (`ChartOfAccounts.vue`'s `lightColor` and `darkColor`, 400 and 700, or 600 and 400 in
 /// dark mode). `path` is the light icon's.
 pub fn themed_icon(path: &str) -> SharedString {
+    let id = theme::current();
     match path.strip_prefix("books/") {
+        Some(rest) if id != ThemeId::Default => {
+            let mode = if is_dark() { "dark/" } else { "" };
+            SharedString::from(format!("books/theme/{}/{mode}{rest}", id.key()))
+        }
         Some(rest) if is_dark() => SharedString::from(format!("books/dark/{rest}")),
         _ => SharedString::from(path.to_owned()),
     }
 }
+
+/// Books' grays in an icon swapped for a theme's, through placeholders so one swap's
+/// result isn't swapped again.
+fn recolor_svg(svg: &[u8], swaps: &[(u32, u32)]) -> Vec<u8> {
+    let mut out = String::from_utf8_lossy(svg).into_owned();
+    for (i, (from, _)) in swaps.iter().enumerate() {
+        out = out.replace(&format!("#{from:06X}"), &format!("@{i}@"));
+    }
+    for (i, (_, to)) in swaps.iter().enumerate() {
+        out = out.replace(&format!("@{i}@"), &format!("#{to:06X}"));
+    }
+    out.into_bytes()
+}
+
+/// An icon in a theme other than Default (`books/theme/<theme>/...`): Books' icon, in its
+/// dark grays if the theme is dark, then in the theme's grays, or in the sidebar's own
+/// colours.
+fn theme_svg(rest: &str) -> Option<Vec<u8>> {
+    let (key, rest) = rest.split_once('/')?;
+    let palette = ThemeId::from_key(key)?.palette(false);
+    let find = |path: &str| OWN.iter().find(|(p, _)| *p == path).map(|(_, b)| *b);
+    if let Some(icon) = rest.strip_prefix("sidebar/")
+        && let Some(sidebar) = &palette.sidebar
+    {
+        let bytes = find(&format!("books/sidebar/{icon}"))?;
+        let ((a, b), from) = if icon.ends_with("-active.svg") {
+            (sidebar.icon_active, (0x383838, 0x7C7C7C))
+        } else {
+            (sidebar.icon_inactive, (0x7C7C7C, 0xC7C7C7))
+        };
+        return Some(recolor_svg(bytes, &[(from.0, a), (from.1, b)]));
+    }
+    let (dark, rest) = match rest.strip_prefix("dark/") {
+        Some(rest) => (true, rest),
+        None => (false, rest),
+    };
+    let (dark, rest) = match rest.strip_prefix("sidebar-dark/") {
+        Some(icon) => (true, format!("sidebar/{icon}")),
+        None => (dark, rest.to_owned()),
+    };
+    let light = find(&format!("books/{rest}"))?;
+    let books = if !dark {
+        light.to_vec()
+    } else if let Some(icon) = rest.strip_prefix("sidebar/") {
+        dark_sidebar_svg(light, icon.ends_with("-active.svg"))
+    } else {
+        dark_coa_svg(light)
+    };
+    let swaps: Vec<(u32, u32)> = BOOKS_GRAY_SHADES
+        .iter()
+        .map(|&shade| {
+            (
+                raw_gray_rgb(&theme::DEFAULT, shade),
+                raw_gray_rgb(palette, shade),
+            )
+        })
+        .collect();
+    Some(recolor_svg(&books, &swaps))
+}
+
+/// The shades of Books' grays.
+const BOOKS_GRAY_SHADES: [u16; 14] = [
+    25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 850, 875, 890, 900,
+];
 
 /// The chart of accounts' icons with `ChartOfAccounts.vue`'s dark grays.
 fn dark_coa_svg(svg: &[u8]) -> Vec<u8> {
@@ -580,6 +771,9 @@ fn dark_coa_svg(svg: &[u8]) -> Vec<u8> {
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if let Some(rest) = path.strip_prefix("books/theme/") {
+            return Ok(theme_svg(rest).map(Cow::Owned));
+        }
         if let Some(rest) = path.strip_prefix("books/dark/coa/") {
             let light = format!("books/coa/{rest}");
             if let Some((_, bytes)) = OWN.iter().find(|(p, _)| *p == light) {

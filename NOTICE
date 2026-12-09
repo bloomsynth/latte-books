@@ -53,6 +53,10 @@ crates/latte-ui/fonts holds Inter (https://rsms.me/inter/), the font Frappe Book
 Copyright (c) 2016-2020 The Inter Project Authors, under the SIL Open Font License 1.1
 (crates/latte-ui/fonts/LICENSE.txt).
 
+crates/latte-ui/fonts also holds JetBrains Mono (https://www.jetbrains.com/lp/mono/), the
+Geek theme's font, Copyright 2020 The JetBrains Mono Project Authors, under the SIL Open
+Font License 1.1 (crates/latte-ui/fonts/LICENSE-JetBrainsMono.txt).
+
 crates/latte-ui/icons/feather holds Feather icons (https://feathericons.com), which Frappe
 Books uses, Copyright (c) 2013-2017 Cole Bemis, under the MIT License
 (crates/latte-ui/icons/feather/LICENSE).

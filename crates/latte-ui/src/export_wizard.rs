@@ -297,7 +297,7 @@ impl Render for ExportWizard {
                             .grid_cols(3)
                             .border_1()
                             .border_color(gray(200))
-                            .rounded(crate::books::RADIUS)
+                            .rounded(crate::books::radius())
                             .children(checks),
                     )
                     .into_any_element()
@@ -337,7 +337,7 @@ impl Render for ExportWizard {
                                 .justify_between()
                                 .min_h(px(34.))
                                 .px_3()
-                                .rounded(crate::books::RADIUS)
+                                .rounded(crate::books::radius())
                                 .border_1()
                                 .border_color(gray(200))
                                 .bg(gray(25))
@@ -375,7 +375,7 @@ impl Render for ExportWizard {
                                 .grid_cols(3)
                                 .border_1()
                                 .border_color(gray(200))
-                                .rounded(crate::books::RADIUS)
+                                .rounded(crate::books::radius())
                                 .children(main_checks),
                         ),
                     )

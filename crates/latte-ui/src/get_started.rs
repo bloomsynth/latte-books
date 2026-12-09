@@ -98,7 +98,7 @@ impl GetStartedPage {
             .p_4()
             .border_1()
             .border_color(gray(200))
-            .rounded(crate::books::RADIUS_LG)
+            .rounded(crate::books::radius_lg())
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.active = Some(key);

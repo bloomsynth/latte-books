@@ -2051,7 +2051,7 @@ impl FormPage {
                     let entries = (!collapsed).then(|| {
                         div()
                             .v_flex()
-                            .rounded(books::RADIUS_MD)
+                            .rounded(books::radius_md())
                             .border_1()
                             .border_color(gray(200))
                             .overflow_hidden()
@@ -2085,7 +2085,7 @@ impl FormPage {
                                                 div()
                                                     .px(px(6.))
                                                     .py(px(2.))
-                                                    .rounded(books::RADIUS_MD)
+                                                    .rounded(books::radius_md())
                                                     .text_11()
                                                     .bg(bg)
                                                     .text_color(fg)
@@ -2971,7 +2971,7 @@ impl FormPage {
                     .w(rems(9.))
                     .h_8()
                     .px_2()
-                    .rounded(books::RADIUS)
+                    .rounded(books::radius())
                     .border_1()
                     .border_color(gray(200))
                     .bg(if focused { gray(100) } else { gray(50) })
@@ -3003,7 +3003,7 @@ impl FormPage {
                 div()
                     .text_18()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gray(600))
+                    .text_color(books::header_muted(gray(600)))
                     .whitespace_nowrap()
                     .child(t(&self.doc.schema().label)),
             );
@@ -3031,7 +3031,7 @@ impl FormPage {
                 .h_flex()
                 .gap_2()
                 .px_1()
-                .rounded(books::RADIUS_MD)
+                .rounded(books::radius_md())
                 .border_1()
                 .border_color(gray(100))
                 .bg(if disabled { gray(100) } else { gray(25) })
@@ -3054,7 +3054,7 @@ impl FormPage {
             .h_flex()
             .h_8()
             .p_1()
-            .rounded(books::RADIUS_MD)
+            .rounded(books::radius_md())
             .border_1()
             .border_color(gray(200))
             .bg(gray(50))
@@ -3253,7 +3253,7 @@ impl FormPage {
                     div()
                         .h_flex()
                         .w_full()
-                        .rounded(books::RADIUS)
+                        .rounded(books::radius())
                         .text_13()
                         .text_color(gray(900))
                         .when(focused, |d| d.bg(gray(100)))
@@ -3275,7 +3275,7 @@ impl FormPage {
                         .h_flex()
                         .gap_1()
                         .map(|d| if in_table { d.px_2() } else { d.px_3() })
-                        .rounded(books::RADIUS)
+                        .rounded(books::radius())
                         .when(numeric, |d| d.justify_end())
                         .cursor_text()
                         .child(
@@ -3416,7 +3416,7 @@ impl FormPage {
                     .when(!in_table, |d| {
                         d.min_h(px(34.))
                             .px_3()
-                            .rounded(books::RADIUS)
+                            .rounded(books::radius())
                             .border_1()
                             .border_color(gray(200))
                             .bg(if read_only { gray(50) } else { gray(25) })
@@ -3472,7 +3472,7 @@ impl FormPage {
                         if round {
                             d.rounded_full()
                         } else {
-                            d.rounded(books::RADIUS)
+                            d.rounded(books::radius())
                         }
                     })
                     .map(|d| match image {
@@ -3510,7 +3510,7 @@ impl FormPage {
                                         .id(SharedString::from(format!("{key:?}-image-button")))
                                         .mb_1()
                                         .p(px(2.))
-                                        .rounded(books::RADIUS)
+                                        .rounded(books::radius())
                                         .bg(gray(100))
                                         .cursor_pointer()
                                         .child(books::icon(
@@ -3556,7 +3556,7 @@ impl FormPage {
                     div()
                         .id(SharedString::from(format!("{key:?}-{id}")))
                         .p(px(2.))
-                        .rounded(books::RADIUS)
+                        .rounded(books::radius())
                         .cursor_pointer()
                         .child(books::icon(icon, px(16.), gray(600)))
                 };
@@ -3644,7 +3644,7 @@ impl FormPage {
                                             div()
                                                 .id(("swatch", i))
                                                 .size_4()
-                                                .rounded(books::RADIUS)
+                                                .rounded(books::radius())
                                                 .cursor_pointer()
                                                 .bg(parse_hex(&o.value).unwrap_or(white()))
                                                 .on_click(cx.listener(
@@ -3685,7 +3685,7 @@ impl FormPage {
                                         div()
                                             .size_3()
                                             .mr_1()
-                                            .rounded(books::RADIUS)
+                                            .rounded(books::radius())
                                             .bg(parse_hex(v).unwrap_or(white())),
                                     )
                                     .child(label),
@@ -3886,7 +3886,7 @@ impl FormPage {
                     .w_full()
                     .border_1()
                     .border_color(gray(200))
-                    .rounded(books::RADIUS_MD)
+                    .rounded(books::radius_md())
                     .child(header)
                     .children(rows)
                     .when(editable, |d| {
@@ -4225,7 +4225,7 @@ impl FormPage {
                 .w_full()
                 .min_h(px(32.))
                 .px_2()
-                .rounded(books::RADIUS)
+                .rounded(books::radius())
                 .text_13()
                 .text_color(if read_only { gray(800) } else { gray(900) })
         } else {
@@ -4275,7 +4275,7 @@ impl FormPage {
                 match self.controls.get(&key) {
                     Some(Control::Input { state, .. }) => div()
                         .w_full()
-                        .rounded(books::RADIUS)
+                        .rounded(books::radius())
                         .when(state.focus_handle(cx).is_focused(window), |d| {
                             d.bg(gray(100))
                         })
@@ -4598,7 +4598,7 @@ impl Render for FormPage {
                         .mb_4()
                         .border_1()
                         .border_color(gray(200))
-                        .rounded(books::RADIUS_LG)
+                        .rounded(books::radius_lg())
                         .shadow(books::shadow_lg())
                 }
             })

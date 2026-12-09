@@ -17,6 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### What's new
+
+- **Themes.** Pick how Latte Books looks in Settings, Appearance: Default, Retro
+  (the classic teal-and-yellow look of desktop accounting), Geek (neon on black, in a
+  coding font) or Ledger (cream paper and ink, like an account book).
+
 ## [0.1.0-beta.9] - 2026-12-08
 
 Create Demo and setting up a new company now take seconds, big books stay quick, and

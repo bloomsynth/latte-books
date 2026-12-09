@@ -353,7 +353,7 @@ impl Render for Selector {
                     .bg(white())
                     .border_1()
                     .border_color(gray(200))
-                    .rounded(books::RADIUS_LG)
+                    .rounded(books::radius_lg())
                     .shadow(books::shadow_lg())
                     .text_color(gray(900))
                     .child(
@@ -438,7 +438,7 @@ impl Render for Selector {
                                         .h_flex()
                                         .h_8()
                                         .px_4()
-                                        .rounded(books::RADIUS)
+                                        .rounded(books::radius())
                                         .bg(gray(100))
                                         .when(!busy, |d| {
                                             d.cursor_pointer().hover(|d| d.bg(gray(200)))

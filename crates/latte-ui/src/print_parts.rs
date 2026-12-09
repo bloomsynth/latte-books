@@ -417,7 +417,7 @@ pub fn shortcut(keys: &[&str]) -> Div {
     div().h_flex().gap_1().children(keys.iter().map(|k| {
         div()
             .px_1()
-            .rounded(books::RADIUS)
+            .rounded(books::radius())
             .border_1()
             .border_color(gray(200))
             .text_11()

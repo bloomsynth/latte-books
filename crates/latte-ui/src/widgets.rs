@@ -111,7 +111,7 @@ impl RenderOnce for Button {
         let (bg, fg) = if self.primary {
             (
                 books::pick(black(), books::raw_gray(300)),
-                books::pick(white(), books::hex(0x1E293B)),
+                books::on_black(),
             )
         } else {
             (
@@ -129,7 +129,7 @@ impl RenderOnce for Button {
             .h_8()
             .when(icon_only, |d| d.px_3())
             .when(!icon_only, |d| d.px_6())
-            .rounded(books::RADIUS_MD)
+            .rounded(books::radius_md())
             .text_12()
             .text_color(fg)
             .whitespace_nowrap()
@@ -170,6 +170,7 @@ pub fn page_header(title: impl Into<SharedString>, cx: &App) -> Div {
 /// A page header with more on the left after the title (`PageHeader.vue`'s `#left`).
 pub fn page_header_with(title: impl Into<SharedString>, left: impl IntoElement, cx: &App) -> Div {
     let title: SharedString = title.into();
+    let colors = books::header_colors();
     div()
         .h_flex()
         .w_full()
@@ -180,6 +181,7 @@ pub fn page_header_with(title: impl Into<SharedString>, left: impl IntoElement, 
         .justify_between()
         .border_b_1()
         .border_color(gray(200))
+        .when_some(colors, |d, (bg, _)| d.bg(bg))
         .child(
             div()
                 .h_flex()
@@ -191,7 +193,7 @@ pub fn page_header_with(title: impl Into<SharedString>, left: impl IntoElement, 
                         div()
                             .text_18()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(black())
+                            .text_color(colors.map_or(black(), |(_, fg)| fg))
                             .whitespace_nowrap()
                             .truncate()
                             .child(title),
@@ -247,7 +249,7 @@ fn nav_group(cx: &App) -> Div {
         .h_8()
         .px_3()
         .bg(books::pick(books::raw_gray(200), books::raw_gray(900)))
-        .rounded_l(books::RADIUS_MD)
+        .rounded_l(books::radius_md())
         .cursor_pointer()
         .child(books::icon("search", px(16.), gray(700)))
         .on_click(|_, window, cx| {
@@ -261,7 +263,7 @@ fn nav_group(cx: &App) -> Div {
     div()
         .h_flex()
         .flex_none()
-        .rounded(books::RADIUS_MD)
+        .rounded(books::radius_md())
         .overflow_hidden()
         .child(search)
         .child(
@@ -270,7 +272,9 @@ fn nav_group(cx: &App) -> Div {
                 .border_r_1()
                 .border_color(books::pick(white(), books::raw_gray(850))),
         )
-        .child(link("nav-forward", "chevron-right", can_forward, false).rounded_r(books::RADIUS_MD))
+        .child(
+            link("nav-forward", "chevron-right", can_forward, false).rounded_r(books::radius_md()),
+        )
 }
 
 /// `Badge.vue`: a short label on its colour's 200 shade, in its 700, as lists show a
@@ -281,7 +285,7 @@ pub fn badge(label: impl Into<SharedString>, color: &str, _: &App) -> Div {
         .flex_none()
         .px_2()
         .py_1()
-        .rounded(books::RADIUS_MD)
+        .rounded(books::radius_md())
         .text_11()
         .whitespace_nowrap()
         .truncate()
@@ -297,7 +301,7 @@ pub fn pill(label: impl Into<SharedString>, color: &str) -> Div {
         .flex_none()
         .px(px(6.))
         .py(px(2.))
-        .rounded(books::RADIUS_MD)
+        .rounded(books::radius_md())
         .text_11()
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
@@ -324,7 +328,7 @@ fn message_bar(message: impl Into<SharedString>, color: &str, icon: &'static str
         .px_4()
         .py_3()
         .gap_3()
-        .rounded(books::RADIUS_LG)
+        .rounded(books::radius_lg())
         .border_1()
         .border_color(gray(200))
         .bg(books::surface())
@@ -351,7 +355,7 @@ pub fn control_frame(read_only: bool, focused: bool) -> Div {
         .h_flex()
         .w_full()
         .min_h(px(34.))
-        .rounded(books::RADIUS)
+        .rounded(books::radius())
         .border_1()
         .border_color(gray(200))
         .text_13()
@@ -405,7 +409,7 @@ pub fn selector_icon(mandatory: bool) -> Svg {
 pub fn popover_panel() -> Div {
     div()
         .bg(books::surface())
-        .rounded(books::RADIUS_MD)
+        .rounded(books::radius_md())
         .border_1()
         .border_color(gray(200))
         .shadow(books::shadow_lg())
@@ -417,7 +421,7 @@ pub fn dropdown_item(id: impl Into<ElementId>, label: impl IntoElement) -> State
     div()
         .id(id)
         .p_2()
-        .rounded(books::RADIUS_MD)
+        .rounded(books::radius_md())
         .text_12()
         .cursor_pointer()
         .whitespace_nowrap()
@@ -596,7 +600,7 @@ impl RenderOnce for DialogCard {
                     .bg(books::surface())
                     .border_1()
                     .border_color(gray(200))
-                    .rounded(books::RADIUS_LG)
+                    .rounded(books::radius_lg())
                     .shadow(shadow_2xl())
                     .text_color(books::pick(gray(900), books::raw_gray(25)))
                     .child(
@@ -801,7 +805,7 @@ fn toast_card(id: impl Into<ElementId>, toast: &Toast, close: Action) -> Statefu
         .bg(books::surface())
         .border_1()
         .border_color(books::color(color, 300))
-        .rounded(books::RADIUS_LG)
+        .rounded(books::radius_lg())
         .shadow(books::shadow_lg())
         .text_color(books::pick(gray(900), books::raw_gray(25)))
         .child(books::icon(icon, px(24.), books::color(color, 400)).mr_3())
@@ -976,7 +980,7 @@ impl RenderOnce for ModalFrame {
                 div()
                     .id("modal")
                     .bg(books::surface())
-                    .rounded(books::RADIUS_LG)
+                    .rounded(books::radius_lg())
                     .border_1()
                     .border_color(gray(200))
                     .overflow_hidden()
@@ -1006,7 +1010,7 @@ pub fn loading(message: impl Into<SharedString>, percent: f64, window: &Window) 
                     .bg(books::pick(white(), books::raw_gray(900)))
                     .border_1()
                     .border_color(gray(200))
-                    .rounded(books::RADIUS_LG)
+                    .rounded(books::radius_lg())
                     .shadow(books::shadow_lg())
                     .when(!message.is_empty(), |d| {
                         d.child(
@@ -1022,13 +1026,13 @@ pub fn loading(message: impl Into<SharedString>, percent: f64, window: &Window) 
                             .w_full()
                             .h_3()
                             .mr_2()
-                            .rounded(books::RADIUS)
+                            .rounded(books::radius())
                             .bg(if percent >= 0. { gray(200) } else { gray(300) })
                             .when(percent >= 0., |d| {
                                 d.child(
                                     div()
                                         .h_3()
-                                        .rounded(books::RADIUS)
+                                        .rounded(books::radius())
                                         .bg(gray(800))
                                         .w(relative(percent.clamp(0., 1.) as f32)),
                                 )

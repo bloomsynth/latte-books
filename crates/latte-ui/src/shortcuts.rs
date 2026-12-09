@@ -32,7 +32,7 @@ pub fn shortcut_keys(keys: &[&'static str]) -> Div {
             div()
                 .px(px(6.))
                 .py(px(2.))
-                .rounded(books::RADIUS_MD)
+                .rounded(books::radius_md())
                 .bg(books::raw_gray(200))
                 .text_color(books::raw_gray(700))
                 .font_family("monospace")

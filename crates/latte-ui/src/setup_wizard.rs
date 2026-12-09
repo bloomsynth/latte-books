@@ -476,7 +476,7 @@ impl Render for SetupWizard {
                     .bg(white())
                     .border_1()
                     .border_color(gray(200))
-                    .rounded(books::RADIUS_LG)
+                    .rounded(books::radius_lg())
                     .shadow(books::shadow_lg())
                     .text_13()
                     .text_color(gray(900))

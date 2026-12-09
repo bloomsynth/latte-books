@@ -34,7 +34,7 @@ impl PosPage {
             .px_2()
             .border_1()
             .border_color(gray(200))
-            .rounded_t(books::RADIUS)
+            .rounded_t(books::radius())
             .text_color(gray(600))
             .text_14()
             .children(
@@ -111,7 +111,7 @@ impl PosPage {
                 .bg(white())
                 .border_1()
                 .border_color(gray(200))
-                .rounded(books::RADIUS_MD)
+                .rounded(books::radius_md())
         };
         div()
             .v_flex()
@@ -357,7 +357,7 @@ impl PosPage {
             .v_flex()
             .w(window.viewport_size().width * 0.27)
             .my_3()
-            .rounded(books::RADIUS_MD)
+            .rounded(books::radius_md())
             .child(pair(half(Some(quantity)), half(transfer_unit)))
             .child(pair(
                 half(transfer_quantity).pt_6(),
@@ -428,7 +428,7 @@ impl PosPage {
             .bg(white())
             .border_1()
             .border_color(gray(200))
-            .rounded(books::RADIUS_MD)
+            .rounded(books::radius_md())
             .child(
                 div()
                     .v_flex()
@@ -518,7 +518,7 @@ impl PosPage {
                 .px_2()
                 .border_1()
                 .border_color(gray(200))
-                .rounded_t(books::RADIUS_MD)
+                .rounded_t(books::radius_md())
                 .text_color(gray(600))
                 .text_14()
                 .children(

@@ -59,7 +59,7 @@ pub fn attach_image(
         .bg(books::pick(books::white(), books::raw_gray(900)))
         .border_1()
         .border_color(gray(200))
-        .rounded(books::RADIUS)
+        .rounded(books::radius())
         .map(|d| match image {
             Some(image) => d.child(img(image).size_full().object_fit(ObjectFit::Contain)),
             None => d.child(
@@ -85,7 +85,7 @@ pub fn attach_image(
                         .id(SharedString::from(format!("{id}-button")))
                         .mb_1()
                         .p(px(2.))
-                        .rounded(books::RADIUS)
+                        .rounded(books::radius())
                         .bg(books::pick(books::raw_gray(100), books::raw_gray(800)))
                         .cursor_pointer()
                         .child(books::icon(

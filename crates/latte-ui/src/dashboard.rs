@@ -403,7 +403,9 @@ impl DashboardPage {
                 .text_12()
                 .font_weight(FontWeight::MEDIUM)
                 .when(!has_data, |d| {
-                    d.bg(gray(200)).text_color(gray(200)).rounded(books::RADIUS)
+                    d.bg(gray(200))
+                        .text_color(gray(200))
+                        .rounded(books::radius())
                 })
                 .child(self.money(value))
                 .child(
@@ -480,14 +482,14 @@ impl DashboardPage {
                     .mt_2()
                     .h_4()
                     .w_full()
-                    .rounded(books::RADIUS)
+                    .rounded(books::radius())
                     .bg(if has_data { unpaid_color } else { gray(200) })
                     .when(has_data, |d| {
                         d.child(
                             div()
                                 .h_full()
                                 .w(relative(paid_share))
-                                .rounded_l(books::RADIUS)
+                                .rounded_l(books::radius())
                                 .bg(paid_color),
                         )
                     })
@@ -728,7 +730,7 @@ impl Render for DashboardPage {
                 .px_3()
                 .border_1()
                 .border_color(gray(200))
-                .rounded(books::RADIUS)
+                .rounded(books::radius())
                 .bg(gray(50))
                 .child(self.period_selector(Widget::Header, cx)),
         );

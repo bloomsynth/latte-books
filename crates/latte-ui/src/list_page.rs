@@ -259,7 +259,7 @@ impl ListPage {
                 .top_full()
                 .mt_1()
                 .w(px(160.))
-                .rounded(books::RADIUS)
+                .rounded(books::radius())
                 .border_color(gray(300))
                 .children(
                     list::ITEM_CREATE_OPTIONS
@@ -392,7 +392,7 @@ impl ListPage {
                             .h_flex()
                             .gap_1()
                             .bg(gray(100))
-                            .rounded(books::RADIUS)
+                            .rounded(books::radius())
                             .child(div().w_7().h_flex().justify_end().child(page.to_string()))
                             .child(div().text_color(gray(600)).child("/"))
                             .child(div().w_7().child(pages.to_string())),
@@ -408,7 +408,9 @@ impl ListPage {
                     div()
                         .h_flex()
                         .when(!counts.is_empty(), |d| {
-                            d.border_1().border_color(gray(100)).rounded(books::RADIUS)
+                            d.border_1()
+                                .border_color(gray(100))
+                                .rounded(books::radius())
                         })
                         .children(counts.into_iter().map(|c| {
                             let size = if c == -1 { total.max(1) } else { c as usize };
@@ -419,7 +421,7 @@ impl ListPage {
                                 .h_flex()
                                 .justify_center()
                                 .cursor_pointer()
-                                .when(selected, |d| d.bg(gray(100)).rounded(books::RADIUS))
+                                .when(selected, |d| d.bg(gray(100)).rounded(books::radius()))
                                 .child(if c == -1 { t("All") } else { c.to_string() })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.count = size;
@@ -510,7 +512,7 @@ impl Render for ListPage {
             let selected = self.selected.clone();
             let schema = self.schema.clone();
             // `hover:bg-gray-50 dark:hover:bg-gray-850`.
-            let hover = books::pick(gray(50), books::raw_gray(850));
+            let hover = books::row_highlight(books::pick(gray(50), books::raw_gray(850)));
             uniform_list(
                 "rows",
                 rows.len(),
