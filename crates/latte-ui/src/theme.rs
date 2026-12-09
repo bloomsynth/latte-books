@@ -17,16 +17,20 @@ const KEY: &str = "theme";
 pub enum ThemeId {
     /// Books' own look, which follows Dark Mode.
     Default,
+    /// The classic look of desktop accounting: a deep teal sidebar and title bar, a yellow
+    /// bar on the current row, cream pages and square corners.
+    Retro,
 }
 
 impl ThemeId {
     /// Every theme, in the order Settings shows them.
-    pub const ALL: [ThemeId; 1] = [ThemeId::Default];
+    pub const ALL: [ThemeId; 2] = [ThemeId::Default, ThemeId::Retro];
 
     /// The name kept in the config.
     pub fn key(self) -> &'static str {
         match self {
             ThemeId::Default => "default",
+            ThemeId::Retro => "retro",
         }
     }
 
@@ -37,12 +41,14 @@ impl ThemeId {
     pub fn label(self) -> &'static str {
         match self {
             ThemeId::Default => "Default",
+            ThemeId::Retro => "Retro",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
             ThemeId::Default => "Clean and simple. Follows Dark Mode.",
+            ThemeId::Retro => "Classic desktop accounting, in teal and yellow.",
         }
     }
 
@@ -51,6 +57,7 @@ impl ThemeId {
         match self {
             ThemeId::Default if dark => &DEFAULT_DARK,
             ThemeId::Default => &DEFAULT,
+            ThemeId::Retro => &RETRO,
         }
     }
 
@@ -134,6 +141,55 @@ pub static DEFAULT_DARK: Palette = Palette {
     ink: 0xFFFFFF,
     on_ink: 0x1E293B,
     ..DEFAULT
+};
+
+/// Retro: classic desktop accounting software, as accountants have known it for decades.
+/// Teal grays, a teal sidebar and title bar, the current row in yellow, cream pages and
+/// square corners; charts in teal and amber.
+pub static RETRO: Palette = Palette {
+    dark: false,
+    grays: [
+        0xEEF4F3, 0xE6EFEE, 0xD8E6E4, 0xBFD3D0, 0xA6C2BE, 0x7FA39F, 0x5A817D, 0x3F6663, 0x2B4F4C,
+        0x1C3B39, 0x15302E, 0x102624, 0x0C201E, 0x081816,
+    ],
+    page: 0xFFFDF2,
+    surface: 0xFFFFF8,
+    ink: 0x0E3A5C,
+    on_ink: 0xFFFFFF,
+    colors: &[
+        (
+            "blue",
+            [
+                0xE3F2F4, 0xC8E6EA, 0xA3D5DB, 0x6FBAC4, 0x2E97A6, 0x1F7F8C, 0x176A76, 0x115560,
+                0x0C414A,
+            ],
+        ),
+        (
+            "pink",
+            [
+                0xFFF6DD, 0xFDEBB5, 0xFBDD86, 0xF7C94E, 0xF0B323, 0xD9961A, 0xB07514, 0x8A5A10,
+                0x63400B,
+            ],
+        ),
+    ],
+    font: "Inter",
+    roundness: 0.,
+    sidebar: Some(SidebarPalette {
+        background: 0x1D5C63,
+        border: 0x154A50,
+        company: 0xFFFFFF,
+        text: 0xD9EEEC,
+        hover: 0x26707A,
+        active: 0xF5C842,
+        active_text: 0x10222A,
+        mark: 0xE8A317,
+        link: 0xB7D6D3,
+        link_hover: 0xFFFFFF,
+        icon_active: (0xFFFFFF, 0xF5C842),
+        icon_inactive: (0xA9CFCB, 0x6FA39E),
+    }),
+    highlight: Some(0xFCEBB0),
+    header: Some((0x2B7A83, 0xFFFFFF)),
 };
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);

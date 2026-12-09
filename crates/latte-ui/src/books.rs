@@ -236,6 +236,11 @@ pub fn header_colors() -> Option<(Hsla, Hsla)> {
     theme::palette().header.map(|(bg, fg)| (hex(bg), hex(fg)))
 }
 
+/// Muted text in the page header: `text`, or the theme's header text, softened.
+pub fn header_muted(text: Hsla) -> Hsla {
+    header_colors().map_or(text, |(_, fg)| fg.opacity(0.75))
+}
+
 /// A hovered or selected row's background: `hover`, or the theme's highlight.
 pub fn row_highlight(hover: Hsla) -> Hsla {
     theme::palette().highlight.map_or(hover, hex)

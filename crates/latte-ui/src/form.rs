@@ -3003,7 +3003,7 @@ impl FormPage {
                 div()
                     .text_18()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gray(600))
+                    .text_color(books::header_muted(gray(600)))
                     .whitespace_nowrap()
                     .child(t(&self.doc.schema().label)),
             );

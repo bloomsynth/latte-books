@@ -399,7 +399,7 @@ impl SettingsPage {
                     .text_color(gray(900))
                     .child(t("Theme")),
             )
-            .child(div().h_flex().flex_wrap().gap_2().children(cards))
+            .child(div().flex().flex_row().flex_wrap().gap_2().children(cards))
     }
 
     /// Not in Books: System's Updates, which Latte keeps in its config, not in the file
