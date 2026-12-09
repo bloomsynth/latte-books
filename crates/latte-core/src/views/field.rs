@@ -101,8 +101,20 @@ pub fn form_layout(fyo: &Fyo, doc: &Doc) -> Vec<Tab> {
     let mut tabs = schema_layout(fyo, doc);
     if doc.schema_name() == "SystemSettings" {
         show_app_version(&mut tabs);
+        hide_dark_mode(&mut tabs);
     }
     tabs
+}
+
+/// System Settings' Dark Mode is shown in Settings' Appearance tab, beside the theme, so
+/// it leaves System, and its Theme section with it.
+fn hide_dark_mode(tabs: &mut [Tab]) {
+    for tab in tabs {
+        for section in &mut tab.sections {
+            section.fields.retain(|f| f.fieldname != "darkMode");
+        }
+        tab.sections.retain(|section| !section.fields.is_empty());
+    }
 }
 
 /// System Settings' Version becomes Latte Books' own, in the same place, and the file's
