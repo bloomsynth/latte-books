@@ -24,8 +24,8 @@ const BUNDLED: [&[u8]; 17] = [
     include_bytes!("../fonts/LiberationSans-Bold.ttf"),
     include_bytes!("../fonts/LiberationSans-Italic.ttf"),
     include_bytes!("../fonts/LiberationSans-BoldItalic.ttf"),
-    include_bytes!("../fonts/LiberationSerif-Regular.ttf"),
-    include_bytes!("../fonts/LiberationSerif-Bold.ttf"),
+    SERIF_REGULAR,
+    SERIF_BOLD,
     include_bytes!("../fonts/LiberationSerif-Italic.ttf"),
     include_bytes!("../fonts/LiberationSerif-BoldItalic.ttf"),
     include_bytes!("../fonts/LiberationMono-Regular.ttf"),
@@ -38,6 +38,10 @@ const BUNDLED: [&[u8]; 17] = [
     include_bytes!("../fonts/Inter-SemiBold.otf"),
     include_bytes!("../fonts/Inter-Bold.otf"),
 ];
+
+/// Liberation Serif, regular and bold, which the app's Ledger theme draws its screens in.
+pub static SERIF_REGULAR: &[u8] = include_bytes!("../fonts/LiberationSerif-Regular.ttf");
+pub static SERIF_BOLD: &[u8] = include_bytes!("../fonts/LiberationSerif-Bold.ttf");
 
 static FONTS: LazyLock<FontStore> = LazyLock::new(|| {
     let mut store = FontStore::new();

@@ -289,8 +289,16 @@ const FONTS: [&[u8]; 8] = [
 /// Loads the fonts and sets gpui-kit's theme to the chosen theme's colours, so its
 /// inputs, popovers and scrollbars match the screens drawn here.
 pub fn init(cx: &mut App) {
+    // The Ledger theme's Liberation Serif, which the print templates bundle already.
+    let serif = [latte_print::SERIF_REGULAR, latte_print::SERIF_BOLD];
     cx.text_system()
-        .add_fonts(FONTS.iter().map(|f| Cow::Borrowed(*f)).collect())
+        .add_fonts(
+            FONTS
+                .iter()
+                .chain(serif.iter())
+                .map(|f| Cow::Borrowed(*f))
+                .collect(),
+        )
         .ok();
     theme::set(theme::saved(), false);
     apply_theme(cx);

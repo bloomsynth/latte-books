@@ -22,11 +22,19 @@ pub enum ThemeId {
     Retro,
     /// For geeks: neon green and magenta on near-black, in a coding font.
     Geek,
+    /// A paper account book: cream pages ruled in pale green, a red margin rule, ink-green
+    /// headings and a serif face.
+    Ledger,
 }
 
 impl ThemeId {
     /// Every theme, in the order Settings shows them.
-    pub const ALL: [ThemeId; 3] = [ThemeId::Default, ThemeId::Retro, ThemeId::Geek];
+    pub const ALL: [ThemeId; 4] = [
+        ThemeId::Default,
+        ThemeId::Retro,
+        ThemeId::Geek,
+        ThemeId::Ledger,
+    ];
 
     /// The name kept in the config.
     pub fn key(self) -> &'static str {
@@ -34,6 +42,7 @@ impl ThemeId {
             ThemeId::Default => "default",
             ThemeId::Retro => "retro",
             ThemeId::Geek => "geek",
+            ThemeId::Ledger => "ledger",
         }
     }
 
@@ -46,6 +55,7 @@ impl ThemeId {
             ThemeId::Default => "Default",
             ThemeId::Retro => "Retro",
             ThemeId::Geek => "Geek",
+            ThemeId::Ledger => "Ledger",
         }
     }
 
@@ -54,6 +64,7 @@ impl ThemeId {
             ThemeId::Default => "Clean and simple. Follows Dark Mode.",
             ThemeId::Retro => "Classic desktop accounting, in teal and yellow.",
             ThemeId::Geek => "Neon on black, in a coding font.",
+            ThemeId::Ledger => "Cream paper and ink, like an account book.",
         }
     }
 
@@ -64,6 +75,7 @@ impl ThemeId {
             ThemeId::Default => &DEFAULT,
             ThemeId::Retro => &RETRO,
             ThemeId::Geek => &GEEK,
+            ThemeId::Ledger => &LEDGER,
         }
     }
 
@@ -243,6 +255,55 @@ pub static GEEK: Palette = Palette {
         icon_inactive: (0x49B878, 0x2E6E4B),
     }),
     highlight: None,
+    header: None,
+};
+
+/// Ledger: a bound paper account book. Cream pages ruled in pale green, warm sepia
+/// grays, ink-green headings and buttons, a red margin rule beside the sidebar, and
+/// Liberation Serif; charts in green and red ink.
+pub static LEDGER: Palette = Palette {
+    dark: false,
+    grays: [
+        0xF7F0DE, 0xF2E9D2, 0xECE1C4, 0xCEDCCB, 0xC2C9A8, 0xAE9A71, 0x8C7955, 0x6E5D40, 0x54462F,
+        0x3B3122, 0x2E261A, 0x272015, 0x211B12, 0x1B160E,
+    ],
+    page: 0xFBF6E8,
+    surface: 0xFFFCF2,
+    ink: 0x1F4D3A,
+    on_ink: 0xFBF6E8,
+    colors: &[
+        (
+            "blue",
+            [
+                0xE6F0EA, 0xCBE0D3, 0xA7C9B4, 0x7BAE8F, 0x4E9069, 0x2F7350, 0x245E41, 0x1C4A33,
+                0x143526,
+            ],
+        ),
+        (
+            "pink",
+            [
+                0xFBEAE7, 0xF4CFC9, 0xEAAEA5, 0xDC8478, 0xC95A4C, 0xB23E30, 0x962F24, 0x78251C,
+                0x561A14,
+            ],
+        ),
+    ],
+    font: "Liberation Serif",
+    roundness: 0.4,
+    sidebar: Some(SidebarPalette {
+        background: 0xF1E7CC,
+        border: 0xB23E30,
+        company: 0x1F4D3A,
+        text: 0x54462F,
+        hover: 0xE8DBB8,
+        active: 0xFBF6E8,
+        active_text: 0x1F4D3A,
+        mark: 0xB23E30,
+        link: 0x6E5D40,
+        link_hover: 0x1F4D3A,
+        icon_active: (0x1F4D3A, 0xB23E30),
+        icon_inactive: (0x8C7955, 0xCBB98F),
+    }),
+    highlight: Some(0xF3E8C8),
     header: None,
 };
 
