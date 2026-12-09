@@ -348,3 +348,27 @@ pub fn choose(id: ThemeId, cx: &mut App) {
     crate::session::set_config_value(KEY, id.key());
     crate::books::apply(id, dark_mode(), cx);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ThemeId;
+
+    #[test]
+    fn every_theme_is_kept_by_its_own_key() {
+        for id in ThemeId::ALL {
+            assert_eq!(ThemeId::from_key(id.key()), Some(id));
+            assert_eq!(ThemeId::ALL[id.index() as usize], id);
+        }
+        assert_eq!(ThemeId::from_key("missing"), None);
+    }
+
+    #[test]
+    fn only_default_follows_dark_mode() {
+        assert!(!ThemeId::Default.palette(false).dark);
+        assert!(ThemeId::Default.palette(true).dark);
+        for id in [ThemeId::Retro, ThemeId::Ledger] {
+            assert!(!id.palette(true).dark);
+        }
+        assert!(ThemeId::Geek.palette(false).dark);
+    }
+}
