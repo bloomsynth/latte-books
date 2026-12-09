@@ -177,7 +177,7 @@ impl Render for FilterDropdown {
             .h_8()
             .px_3()
             .gap_1()
-            .rounded(books::RADIUS_MD)
+            .rounded(books::radius_md())
             .bg(gray(200))
             .text_12()
             .text_color(gray(700))

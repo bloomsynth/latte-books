@@ -1373,7 +1373,7 @@ impl PosPage {
             div()
                 .id(id)
                 .relative()
-                .rounded(books::RADIUS_MD)
+                .rounded(books::radius_md())
                 .bg(gray(100))
                 .cursor_pointer()
                 .child(icon)

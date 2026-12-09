@@ -753,7 +753,7 @@ impl ReportPage {
                     .h_flex()
                     .min_h(px(30.))
                     .px_2()
-                    .rounded(books::RADIUS)
+                    .rounded(books::radius())
                     .border_1()
                     .border_color(gray(200))
                     .bg(gray(25))
@@ -877,7 +877,7 @@ impl ReportPage {
                             .h_flex()
                             .gap_1()
                             .bg(gray(100))
-                            .rounded(books::RADIUS)
+                            .rounded(books::radius())
                             .child(div().w_7().h_flex().justify_end().child(page.to_string()))
                             .child(div().text_color(gray(600)).child("/"))
                             .child(div().w_7().child(pages.to_string())),
@@ -896,7 +896,9 @@ impl ReportPage {
                     div()
                         .h_flex()
                         .when(!counts.is_empty(), |d| {
-                            d.border_1().border_color(gray(100)).rounded(books::RADIUS)
+                            d.border_1()
+                                .border_color(gray(100))
+                                .rounded(books::radius())
                         })
                         .children(counts.into_iter().map(|c| {
                             let size = if c == -1 { total.max(1) } else { c as usize };
@@ -907,7 +909,7 @@ impl ReportPage {
                                 .justify_center()
                                 .cursor_pointer()
                                 .when(self.count == size, |d| {
-                                    d.bg(gray(100)).rounded(books::RADIUS)
+                                    d.bg(gray(100)).rounded(books::radius())
                                 })
                                 .child(if c == -1 { t("All") } else { c.to_string() })
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -1073,7 +1075,7 @@ impl Render for ReportPage {
                             .when(r + 1 < count, |d| d.border_b_1().border_color(gray(200)))
                             .when(is_group, |d| {
                                 d.cursor_pointer()
-                                    .hover(|d| d.bg(gray(50)))
+                                    .hover(|d| d.bg(books::row_highlight(gray(50))))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if !this.folded.remove(&i) {
                                             this.folded.insert(i);

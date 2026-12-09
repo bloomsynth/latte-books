@@ -22,6 +22,7 @@
 use std::collections::HashMap;
 
 use crate::books::{self, Text as _, black, gray, white};
+use crate::theme;
 use crate::widgets::{Button, DialogButton, Kind as DialogKind, Toast, dialog, show_toast};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -300,6 +301,107 @@ impl SettingsPage {
         Some(panel)
     }
 
+    /// Not in Books: System's Theme, a card for each theme (`crate::theme`). A theme is
+    /// used as soon as it is picked, and kept in Latte's config, not in the file.
+    fn themes(&self, cx: &mut Context<Self>) -> Div {
+        let current = theme::current();
+        let cards = theme::ThemeId::ALL.into_iter().map(|id| {
+            let palette = id.palette(false);
+            let picked = id == current;
+            let sidebar = palette
+                .sidebar
+                .as_ref()
+                .map_or(palette.grays[0], |s| s.background);
+            let accent = palette
+                .sidebar
+                .as_ref()
+                .map_or(palette.grays[9], |s| s.mark);
+            let page = if palette.dark {
+                palette.grays[11]
+            } else {
+                palette.page
+            };
+            let ink = if palette.dark {
+                palette.grays[2]
+            } else {
+                palette.ink
+            };
+            // A small picture of the theme: its sidebar, a page with a heading and a
+            // row, and its accent.
+            let preview = div()
+                .h_flex()
+                .h(px(56.))
+                .w_full()
+                .rounded(books::radius())
+                .overflow_hidden()
+                .border_1()
+                .border_color(gray(200))
+                .child(
+                    div()
+                        .w(px(28.))
+                        .h_full()
+                        .bg(books::hex(sidebar))
+                        .border_l_4()
+                        .border_color(books::hex(accent)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .v_flex()
+                        .gap_1()
+                        .p_2()
+                        .bg(books::hex(page))
+                        .child(div().h(px(6.)).w(px(48.)).bg(books::hex(ink)))
+                        .child(div().h(px(4.)).w(px(72.)).bg(books::hex(palette.grays[4])))
+                        .child(div().h(px(4.)).w(px(56.)).bg(books::hex(palette.grays[4]))),
+                );
+            div()
+                .id(id.key())
+                .v_flex()
+                .w(px(130.))
+                .gap_1()
+                .p_2()
+                .cursor_pointer()
+                .rounded(books::radius_lg())
+                .border_2()
+                .border_color(if picked { black() } else { gray(200) })
+                .hover(|d| d.bg(gray(50)))
+                .child(preview)
+                .child(
+                    div()
+                        .text_13()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gray(900))
+                        .child(t(id.label())),
+                )
+                .child(
+                    div()
+                        .text_11()
+                        .text_color(gray(600))
+                        .child(t(id.description())),
+                )
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    theme::choose(id, cx);
+                    cx.notify();
+                }))
+        });
+        div()
+            .v_flex()
+            .p_4()
+            .gap_2()
+            .border_t_1()
+            .border_color(gray(200))
+            .child(
+                div()
+                    .text_13()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(gray(900))
+                    .child(t("Theme")),
+            )
+            .child(div().h_flex().flex_wrap().gap_2().children(cards))
+    }
+
     /// Not in Books: System's Updates, which Latte keeps in its config, not in the file
     /// (`crate::updater`).
     fn updates(&self, cx: &mut Context<Self>) -> Div {
@@ -535,7 +637,7 @@ impl Render for SettingsPage {
             .bg(white())
             .border_1()
             .border_color(gray(200))
-            .rounded(books::RADIUS_LG)
+            .rounded(books::radius_lg())
             .shadow(books::shadow_lg())
             .overflow_hidden()
             .child(form_header)
@@ -548,7 +650,9 @@ impl Render for SettingsPage {
                     .children(self.forms.get(self.schema()).cloned())
                     .children(self.region_sections(cx))
                     .when(self.tab == "SystemSettings", |d| {
-                        d.child(self.updates(cx)).child(self.advanced(cx))
+                        d.child(self.themes(cx))
+                            .child(self.updates(cx))
+                            .child(self.advanced(cx))
                     }),
             )
             .children(tab_bar);

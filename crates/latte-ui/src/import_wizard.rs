@@ -843,7 +843,7 @@ impl ImportWizard {
                                         .mt_1()
                                         .border_1()
                                         .border_color(gray(200))
-                                        .rounded(books::RADIUS)
+                                        .rounded(books::radius())
                                         .children(fields.into_iter().map(
                                             |(key, label, checked, required)| {
                                                 div()

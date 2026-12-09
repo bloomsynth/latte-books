@@ -164,7 +164,7 @@ impl SearchBar {
             .id(id)
             .px_1()
             .py(px(2.))
-            .rounded(books::RADIUS_LG)
+            .rounded(books::radius_lg())
             .border_1()
             .cursor_pointer()
             .whitespace_nowrap()
@@ -245,7 +245,7 @@ impl SearchBar {
 impl Render for SearchBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.shown();
-        let hover_bg = books::pick(gray(50), books::raw_gray(875));
+        let hover_bg = books::row_highlight(books::pick(gray(50), books::raw_gray(875)));
         let rows: Vec<AnyElement> = self.items[..shown]
             .iter()
             .enumerate()
@@ -365,7 +365,7 @@ impl Render for SearchBar {
             .child(
                 div().p_1().child(
                     div()
-                        .rounded(books::RADIUS_MD)
+                        .rounded(books::radius_md())
                         .bg(books::pick(gray(100), books::raw_gray(800)))
                         .child(
                             Input::new(&self.input)
@@ -471,7 +471,7 @@ impl Render for SearchBar {
                                                 .h_flex()
                                                 .border_1()
                                                 .border_color(gray(100))
-                                                .rounded(books::RADIUS)
+                                                .rounded(books::radius())
                                                 .children(limits.into_iter().map(|limit| {
                                                     div()
                                                         .id(SharedString::from(format!(
@@ -482,7 +482,7 @@ impl Render for SearchBar {
                                                         .justify_center()
                                                         .cursor_pointer()
                                                         .when(self.limit == limit, |d| {
-                                                            d.bg(gray(100)).rounded(books::RADIUS)
+                                                            d.bg(gray(100)).rounded(books::radius())
                                                         })
                                                         .child(if limit == usize::MAX {
                                                             t("All")

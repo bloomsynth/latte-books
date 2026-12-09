@@ -1056,7 +1056,7 @@ impl TemplateBuilder {
                                 .child(
                                     div()
                                         .px_1()
-                                        .rounded(books::RADIUS)
+                                        .rounded(books::radius())
                                         .border_1()
                                         .border_color(white())
                                         .bg(books::color(color, 100))

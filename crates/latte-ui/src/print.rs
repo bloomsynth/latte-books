@@ -431,7 +431,7 @@ pub fn html_notice(
         .mx_auto()
         .mt_8()
         .p_4()
-        .rounded(crate::books::RADIUS_LG)
+        .rounded(crate::books::radius_lg())
         .border_1()
         .border_color(gray(200))
         .bg(crate::books::white())

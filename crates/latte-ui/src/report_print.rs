@@ -311,7 +311,7 @@ impl Render for ReportPrintPage {
             t("Is Landscape").into(),
             self.landscape,
         )
-        .rounded(books::RADIUS)
+        .rounded(books::radius())
         .border_1()
         .border_color(gray(200))
         .bg(gray(25))
@@ -376,7 +376,7 @@ impl Render for ReportPrintPage {
                             .mt_1()
                             .grid()
                             .grid_cols(2)
-                            .rounded(books::RADIUS)
+                            .rounded(books::radius())
                             .border_1()
                             .border_color(gray(200))
                             .children(columns),

@@ -36,6 +36,7 @@ mod shortcuts;
 mod star_ask;
 mod telemetry;
 mod template_builder;
+mod theme;
 mod updater;
 mod widgets;
 
