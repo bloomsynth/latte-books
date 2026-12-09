@@ -17,6 +17,10 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.10] - 2026-12-09
+
+Latte Books now comes in four looks: pick one in Settings, Appearance.
+
 ### What's new
 
 - **Themes.** Pick how Latte Books looks in Settings, Appearance: Default, Retro
