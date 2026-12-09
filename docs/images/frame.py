@@ -1,12 +1,12 @@
-"""Frames the raw app screenshot in docs/images/raw for the README.
+"""Frames the raw app screenshots in docs/images/raw for the README.
 
 The window gets rounded corners, a hairline border and a soft shadow, on a transparent
 background so it sits well on GitHub's light and dark themes. Run from the repository
-root after replacing the raw screenshot:
+root after replacing a raw screenshot:
 
     python docs/images/frame.py
 
-Needs Pillow (pip install pillow). The raw screenshot is the window's contents without
+Needs Pillow (pip install pillow). A raw screenshot is the window's contents without
 the title bar, as CONTRIBUTING.md describes.
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = Path(__file__).parent
-SHOTS = ["dashboard"]
+SHOTS = ["dashboard", "themes", "theme-dark", "theme-retro", "theme-geek", "theme-ledger"]
 
 PAD = 64  # room for the shadow
 RADIUS = 18  # window corner radius

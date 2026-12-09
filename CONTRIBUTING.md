@@ -96,16 +96,27 @@ describes. The Phase 0 prototypes are in `spikes`, each with its results.
 
 ### Screenshots
 
-The README's screenshot is the dashboard of a made-up coffee roaster. To retake it, make
-the company, open it in Latte, and capture the window's contents without the title bar at
-1440×820 (2160×1230 at 150% scale):
+The README's screenshots show a made-up coffee roaster. To retake them, make the company,
+open it in Latte, and capture the window's contents without the title bar at 1440×820
+(2160×1230 at 150% scale):
 
 ```sh
 cargo run -p latte-core --example screenshot_test -- "path/to/screenshot test.books.db"
 ```
 
-Save the capture as `docs/images/raw/dashboard.png`, then frame it with
-`python docs/images/frame.py` (needs Pillow).
+Save the captures in `docs/images/raw`:
+
+| File | Theme | Screen |
+|---|---|---|
+| `dashboard.png` | Default | Dashboard |
+| `theme-dark.png` | Default, with Dark Mode | Dashboard |
+| `theme-retro.png` | Retro | Sales Invoices, with the pointer on the third row |
+| `theme-geek.png` | Geek | Dashboard |
+| `theme-ledger.png` | Ledger | Profit and Loss |
+
+Make `themes.png` from the dashboard in each of the four themes with
+`python docs/images/themes.py default.png retro.png geek.png ledger.png`, then frame them
+all with `python docs/images/frame.py` (both need Pillow).
 
 ### Project layout
 
