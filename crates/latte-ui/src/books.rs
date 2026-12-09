@@ -273,12 +273,17 @@ pub fn shadow_lg() -> Vec<BoxShadow> {
     ]
 }
 
-/// Inter, which Books bundles; Latte bundles the same font.
-const FONTS: [&[u8]; 4] = [
+/// Inter, which Books bundles; Latte bundles the same font. Then the Geek theme's
+/// JetBrains Mono.
+const FONTS: [&[u8]; 8] = [
     include_bytes!("../fonts/Inter-Regular.otf"),
     include_bytes!("../fonts/Inter-Medium.otf"),
     include_bytes!("../fonts/Inter-SemiBold.otf"),
     include_bytes!("../fonts/Inter-Bold.otf"),
+    include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-SemiBold.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Bold.ttf"),
 ];
 
 /// Loads the fonts and sets gpui-kit's theme to the chosen theme's colours, so its

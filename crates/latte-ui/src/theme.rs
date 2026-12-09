@@ -20,17 +20,20 @@ pub enum ThemeId {
     /// The classic look of desktop accounting: a deep teal sidebar and title bar, a yellow
     /// bar on the current row, cream pages and square corners.
     Retro,
+    /// For geeks: neon green and magenta on near-black, in a coding font.
+    Geek,
 }
 
 impl ThemeId {
     /// Every theme, in the order Settings shows them.
-    pub const ALL: [ThemeId; 2] = [ThemeId::Default, ThemeId::Retro];
+    pub const ALL: [ThemeId; 3] = [ThemeId::Default, ThemeId::Retro, ThemeId::Geek];
 
     /// The name kept in the config.
     pub fn key(self) -> &'static str {
         match self {
             ThemeId::Default => "default",
             ThemeId::Retro => "retro",
+            ThemeId::Geek => "geek",
         }
     }
 
@@ -42,6 +45,7 @@ impl ThemeId {
         match self {
             ThemeId::Default => "Default",
             ThemeId::Retro => "Retro",
+            ThemeId::Geek => "Geek",
         }
     }
 
@@ -49,6 +53,7 @@ impl ThemeId {
         match self {
             ThemeId::Default => "Clean and simple. Follows Dark Mode.",
             ThemeId::Retro => "Classic desktop accounting, in teal and yellow.",
+            ThemeId::Geek => "Neon on black, in a coding font.",
         }
     }
 
@@ -58,6 +63,7 @@ impl ThemeId {
             ThemeId::Default if dark => &DEFAULT_DARK,
             ThemeId::Default => &DEFAULT,
             ThemeId::Retro => &RETRO,
+            ThemeId::Geek => &GEEK,
         }
     }
 
@@ -190,6 +196,54 @@ pub static RETRO: Palette = Palette {
     }),
     highlight: Some(0xFCEBB0),
     header: Some((0x2B7A83, 0xFFFFFF)),
+};
+
+/// Geek: a terminal after dark. Green-tinted blacks, mint text, neon green headings and
+/// a magenta accent, in JetBrains Mono; charts in cyan and magenta.
+pub static GEEK: Palette = Palette {
+    dark: true,
+    grays: [
+        0xF0FFF6, 0xDDFBE9, 0xC2F5D6, 0x9FEABD, 0x6FD99A, 0x49B878, 0x3A8F60, 0x2E6E4B, 0x24533A,
+        0x1C3A2B, 0x141F1A, 0x0E1512, 0x0B110E, 0x080C0A,
+    ],
+    page: 0x0E1512,
+    surface: 0x141F1A,
+    ink: 0x39FF88,
+    on_ink: 0x08110C,
+    colors: &[
+        (
+            "blue",
+            [
+                0xE0FBFF, 0xB8F4FF, 0x8AEBFF, 0x4FDDFF, 0x1FCFFF, 0x00B4E6, 0x0090BA, 0x006C8C,
+                0x00485E,
+            ],
+        ),
+        (
+            "pink",
+            [
+                0xFFE6FA, 0xFFC2F2, 0xFF99E8, 0xFF6BDD, 0xFF3DD2, 0xE61EB8, 0xB81493, 0x8A0C6E,
+                0x5C0649,
+            ],
+        ),
+    ],
+    font: "JetBrains Mono",
+    roundness: 0.4,
+    sidebar: Some(SidebarPalette {
+        background: 0x0A0E0C,
+        border: 0x1C3A2B,
+        company: 0xFF4FD8,
+        text: 0x9FEABD,
+        hover: 0x14241B,
+        active: 0x1B2E24,
+        active_text: 0x39FF88,
+        mark: 0xFF4FD8,
+        link: 0x49B878,
+        link_hover: 0x39FF88,
+        icon_active: (0x39FF88, 0xFF4FD8),
+        icon_inactive: (0x49B878, 0x2E6E4B),
+    }),
+    highlight: None,
+    header: None,
 };
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);
