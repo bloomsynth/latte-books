@@ -4,7 +4,9 @@
 //!
 //! A ping carries a random ID made on the first run, the app's version, the system, the
 //! language and the names of the features used since the last ping, such as `pos` or
-//! `doc:SalesInvoice`. Never a company's name, its documents, amounts or file paths.
+//! `doc:SalesInvoice`. Never a company's name, its documents, amounts or file paths. The
+//! first ping after an update also names the version it updated from, as a feature such as
+//! `updated_from:0_1_0_beta_10`, so updates can be counted apart from new installs.
 //!
 //! Nothing is sent while Settings → System → Advanced's "Send anonymous usage counts" is
 //! off. Turning it off also forgets the ID and the features not yet sent. A failed ping is dropped and tried again later; the app never
@@ -31,6 +33,8 @@ const INSTALL_ID_KEY: &str = "installId";
 const FEATURES_KEY: &str = "usageFeatures";
 /// The UTC day of the last ping, YYYY-MM-DD.
 const LAST_PING_KEY: &str = "usageLastPing";
+/// The app's version at the last ping, to tell an update from a new install.
+const LAST_VERSION_KEY: &str = "usageLastVersion";
 
 /// The most features one ping carries; the service takes up to 200.
 const MAX_FEATURES: usize = 200;
@@ -60,6 +64,7 @@ pub fn set_enabled(on: bool, cx: &mut App) {
         set_config_value(INSTALL_ID_KEY, "");
         set_config_value(FEATURES_KEY, "");
         set_config_value(LAST_PING_KEY, "");
+        set_config_value(LAST_VERSION_KEY, "");
         if let Ok(mut features) = FEATURES.lock() {
             *features = Some(BTreeSet::new());
         }
@@ -153,6 +158,19 @@ fn install_id() -> String {
     }
 }
 
+/// The feature naming the version this one updated from, such as
+/// `updated_from:0_1_0_beta_10`, when the last ping came from another version. A new
+/// install has no last version, so it never counts as an update.
+fn updated_from(last_version: Option<&str>) -> Option<String> {
+    let last = last_version.filter(|v| !v.is_empty() && *v != latte_core::VERSION)?;
+    let part: String = last
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(40)
+        .collect();
+    Some(format!("updated_from:{part}"))
+}
+
 /// The app's language as the service takes it: letters, `_` and `-`, up to 16.
 fn locale() -> Option<String> {
     let language = crate::i18n::language().replace(' ', "_");
@@ -167,6 +185,13 @@ fn locale() -> Option<String> {
 /// The ping's body.
 fn body(features: &BTreeSet<String>) -> serde_json::Value {
     let mut features = features.clone();
+    if let Some(update) = updated_from(config_value(LAST_VERSION_KEY).as_deref()) {
+        // Before the assistants, and in place of a feature if the ping is full.
+        if features.len() >= MAX_FEATURES {
+            features.pop_last();
+        }
+        features.insert(update);
+    }
     // The AI assistants connected, such as `assistant:ClaudeDesktop`.
     for assistant in latte_mcp::assistants::all() {
         if assistant.is_connected() && features.len() < MAX_FEATURES {
@@ -219,6 +244,7 @@ async fn ping_if_due(endpoint: &str, cx: &mut AsyncApp) {
         .await;
     if let Ok(sent) = ok {
         set_config_value(LAST_PING_KEY, &day);
+        set_config_value(LAST_VERSION_KEY, latte_core::VERSION);
         // Features used while it was sending stay for the next ping.
         with_features(|features| {
             features.retain(|f| !sent.contains(f));
@@ -243,7 +269,17 @@ pub fn init(cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Route, route_feature, valid_feature};
+    use super::{Route, route_feature, updated_from, valid_feature};
+
+    #[test]
+    fn an_update_names_the_version_it_came_from() {
+        assert_eq!(updated_from(None), None);
+        assert_eq!(updated_from(Some("")), None);
+        assert_eq!(updated_from(Some(latte_core::VERSION)), None);
+        let update = updated_from(Some("0.1.0-beta.10")).unwrap();
+        assert_eq!(update, "updated_from:0_1_0_beta_10");
+        assert!(valid_feature(&update));
+    }
 
     #[test]
     fn feature_names_follow_the_services_pattern() {
