@@ -54,6 +54,8 @@ pub enum Route {
     },
     /// Latte's own: the "Set up AI assistants" screen (Dime).
     AiAssistants,
+    /// Latte's own: the Keyboard Shortcuts page, from the sidebar's foot or Ctrl+/.
+    Shortcuts,
 }
 
 impl Route {

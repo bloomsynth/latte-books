@@ -71,13 +71,18 @@ pub fn docs_path(route: &Route) -> &'static str {
         | Route::Pos
         | Route::Print { .. }
         | Route::ReportPrint(_)
-        | Route::AiAssistants => None,
+        | Route::AiAssistants
+        | Route::Shortcuts => None,
     };
     path.unwrap_or("")
 }
 
 /// `openDocumentation`: the page Help opens for a route.
+/// Latte's own: on the Keyboard Shortcuts page, Help opens Latte's keyboard guide.
 pub fn docs_url(route: &Route) -> String {
+    if *route == Route::Shortcuts {
+        return crate::views::shortcuts::GUIDE_URL.to_owned();
+    }
     format!("{DOCS_URL}{}", docs_path(route))
 }
 
@@ -87,6 +92,7 @@ mod tests {
 
     #[test]
     fn each_page_opens_its_documentation() {
+        assert!(docs_url(&Route::Shortcuts).ends_with("docs/KEYBOARD.md"));
         assert_eq!(
             docs_url(&Route::Dashboard),
             "https://docs.frappe.io/books/dashboard"

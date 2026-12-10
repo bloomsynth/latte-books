@@ -41,7 +41,10 @@ The 0.1.0-beta.4 section is the example to follow.
   or a report's dates and Ctrl+PageUp/PageDown change a form's or Settings' tab. In
   Appearance, the arrows pick a theme and Space turns Dark Mode on or off. Tab
   reaches the header buttons and form tabs, button tooltips show their
-  keys, and Ctrl+/ opens the Shortcuts window, which lists them all.
+  keys, and Ctrl+/ shows every shortcut over the page you're on.
+- **Keyboard Shortcuts page.** Every shortcut on one page, with the keys to learn first
+  on top and a search: type "invoice" or "Ctrl+S". Find it at the foot of the sidebar or
+  in Quick Search, and press F1 there for the full keyboard guide.
 
 ### Improvements
 

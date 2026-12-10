@@ -187,7 +187,7 @@ impl RenderOnce for Button {
 }
 
 /// A tooltip with the shortcut that does the same, as "Save (Ctrl+S)" or "Save (⌘S)":
-/// `keys` named as the Shortcuts window names them.
+/// `keys` named as the Keyboard Shortcuts page names them.
 pub fn key_hint(text: impl Into<SharedString>, keys: &[&'static str]) -> SharedString {
     let mac = cfg!(target_os = "macos");
     let keys: Vec<&str> = keys

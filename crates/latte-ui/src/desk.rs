@@ -6,7 +6,7 @@
 //!
 //! Books' shortcuts work here: Ctrl+K (⌘K) searches, Shift+Backspace goes back, Shift+H
 //! shows or hides the sidebar and F1 opens the documentation of the page shown; the
-//! sidebar's Shortcuts lists them all.
+//! sidebar's Keyboard Shortcuts page (`crate::shortcuts`) lists them all.
 //!
 //! Not in Books: the Show Sidebar button is always shown, not only when hovered, and the
 //! sidebar buttons name Shift+H in a tooltip.
@@ -55,7 +55,7 @@ use crate::report_print::ReportPrintPage;
 use crate::search_bar::{SearchBar, SearchEvent};
 use crate::session::Shared;
 use crate::settings::SettingsPage;
-use crate::shortcuts::ShortcutsHelper;
+use crate::shortcuts::{CloseShortcuts, ShortcutsView};
 use crate::template_builder::TemplateBuilder;
 use crate::widgets::{error_message, modal};
 use crate::working_period::{PeriodEvent, WorkingPeriodDialog};
@@ -100,8 +100,8 @@ pub struct Desk {
     sidebar_cursor: Option<SideEntry>,
     /// The search window, while open (`SearchBar.vue`).
     search: Option<(Entity<SearchBar>, Subscription)>,
-    /// The Shortcuts window, while open (`ShortcutsHelper.vue`).
-    shortcuts: Option<Entity<ShortcutsHelper>>,
+    /// The keyboard shortcuts shown over the page (Ctrl+/), while open.
+    shortcuts: Option<(Entity<ShortcutsView>, Subscription)>,
     /// The working period's dialog (Alt+F2), while open.
     period: Option<(Entity<WorkingPeriodDialog>, Subscription)>,
     focus: FocusHandle,
@@ -258,6 +258,7 @@ impl Desk {
             &page,
             window,
             |this, _, event: &Navigate, window, cx| match &event.0 {
+                Nav::Back => this.back(window, cx),
                 Nav::Replace(route) => this.open(Nav::Route(route.clone()), false, window, cx),
                 nav => this.open(nav.clone(), true, window, cx),
             },
@@ -274,8 +275,23 @@ impl Desk {
         }
     }
 
+    /// Ctrl+/: the keyboard shortcuts over the page shown.
+    fn open_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| ShortcutsView::overlay(window, cx));
+        let subscription =
+            cx.subscribe_in(&view, window, |this, _, _: &CloseShortcuts, window, cx| {
+                this.shortcuts = None;
+                this.restore_focus(window, cx);
+                cx.notify();
+            });
+        self.shortcuts = Some((view, subscription));
+    }
+
     /// `openDocumentation`: the documentation of the page shown (`docsPathRef`).
     fn open_docs(&self, cx: &mut App) {
+        if self.shortcuts.is_some() {
+            return cx.open_url(shortcuts::GUIDE_URL);
+        }
         cx.open_url(&latte_core::views::docs::docs_url(&self.route));
     }
 
@@ -303,11 +319,15 @@ impl Desk {
                 cx.emit(Reopen(route.clone()));
                 return;
             }
+            Nav::Back => {
+                self.back(window, cx);
+                return;
+            }
         };
         crate::telemetry::record(&crate::telemetry::route_feature(&route));
         crate::star_ask::note_use(cx);
         let result: Result<(), String> = match nav {
-            Nav::Reopen(_) => Ok(()),
+            Nav::Reopen(_) | Nav::Back => Ok(()),
             Nav::Doc(doc) if doc.schema_name() == "PrintTemplate" => {
                 let page = cx.new(|cx| TemplateBuilder::new(session, doc, window, cx));
                 self.watch(page, window, cx);
@@ -400,6 +420,12 @@ impl Desk {
                 }
                 Route::ImportWizard => {
                     let page = cx.new(|cx| ImportWizard::new(session, window, cx));
+                    self.watch(page.clone(), window, cx);
+                    self.page_focus = Some(page.focus_handle(cx));
+                    Ok(())
+                }
+                Route::Shortcuts => {
+                    let page = cx.new(|cx| ShortcutsView::page(window, cx));
                     self.watch(page.clone(), window, cx);
                     self.page_focus = Some(page.focus_handle(cx));
                     Ok(())
@@ -799,12 +825,21 @@ impl Desk {
                             .on_click(cx.listener(|this, _, _, cx| this.open_docs(cx))),
                     )
                     .child(
-                        link("shortcuts", "command", "Shortcuts").on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.shortcuts = Some(cx.new(|_| ShortcutsHelper::new()));
-                                cx.notify();
-                            },
-                        )),
+                        // Latte's own: a page of its own, named so it can't be missed.
+                        link("shortcuts", "command", "Keyboard Shortcuts")
+                            .when(self.highlight == Route::Shortcuts, |d| {
+                                d.text_color(link_hover)
+                            })
+                            .tooltip(|window, cx| {
+                                Tooltip::new(crate::widgets::key_hint(
+                                    t("Keyboard Shortcuts"),
+                                    &[shortcuts::PMOD, "/"],
+                                ))
+                                .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open(Nav::Route(Route::Shortcuts), true, window, cx)
+                            })),
                     )
                     .child(
                         link("change-db", "database", "Change DB")
@@ -1034,11 +1069,15 @@ impl Render for Desk {
                     // Latte's own: Ctrl+, (⌘,) opens Settings, as in most desktop apps.
                     this.open(Nav::Route(Route::Settings { tab: None }), true, window, cx);
                 } else if k.key == "/" && pmod && this.search.is_none() {
-                    // Ctrl+/ (⌘/) opens and closes the Shortcuts window.
+                    // Ctrl+/ (⌘/) shows the keyboard shortcuts over the page, so an entry
+                    // in progress stays as it is, and hides them again. On the Keyboard
+                    // Shortcuts page itself it goes back.
                     if this.shortcuts.take().is_some() {
                         this.restore_focus(window, cx);
+                    } else if this.route == Route::Shortcuts {
+                        this.back(window, cx);
                     } else {
-                        this.shortcuts = Some(cx.new(|_| ShortcutsHelper::new()));
+                        this.open_shortcuts(window, cx);
                     }
                     cx.notify();
                 } else if k.key == "f1" {
@@ -1091,9 +1130,9 @@ impl Render for Desk {
                     window,
                 )
             }))
-            .children(self.shortcuts.as_ref().map(|helper| {
+            .children(self.shortcuts.as_ref().map(|(view, _)| {
                 modal(
-                    helper.clone(),
+                    view.clone(),
                     cx.listener(|this, _, window, cx| {
                         this.shortcuts = None;
                         this.restore_focus(window, cx);
