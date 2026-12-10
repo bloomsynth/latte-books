@@ -107,14 +107,6 @@ impl Render for ShortcutsHelper {
             );
             body.push(hr().into_any_element());
         }
-        body.push(
-            div()
-                .p_4()
-                .text_13()
-                .text_color(gray(600))
-                .child(t("More shortcuts will be added soon."))
-                .into_any_element(),
-        );
         div()
             .v_flex()
             .w(books::W_FORM)
