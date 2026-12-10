@@ -66,6 +66,21 @@ pub fn typing(window: &Window) -> bool {
     window.context_stack().iter().any(|c| c.contains("Input"))
 }
 
+/// A sidebar row: a group, or an item of one.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum SideEntry {
+    Group(usize),
+    Item(usize, usize),
+}
+
+impl SideEntry {
+    fn group(self) -> usize {
+        match self {
+            SideEntry::Group(g) | SideEntry::Item(g, _) => g,
+        }
+    }
+}
+
 /// The user asked to open another company file.
 pub struct ChangeFile;
 
@@ -81,6 +96,8 @@ pub struct Desk {
     history: Vec<Route>,
     forward: Vec<Route>,
     sidebar_hidden: bool,
+    /// The sidebar row the keyboard is on (Alt+S), while it is there.
+    sidebar_cursor: Option<SideEntry>,
     /// The search window, while open (`SearchBar.vue`).
     search: Option<(Entity<SearchBar>, Subscription)>,
     /// The Shortcuts window, while open (`ShortcutsHelper.vue`).
@@ -96,6 +113,8 @@ pub struct Desk {
     last_change: i64,
     _subscription: Option<Subscription>,
     _focus_lost: Option<Subscription>,
+    /// Tab into and out of the sidebar, caught before the window's root takes it.
+    _tab_key: Subscription,
 }
 
 impl EventEmitter<ChangeFile> for Desk {}
@@ -122,6 +141,7 @@ impl Desk {
             history: Vec::new(),
             forward: Vec::new(),
             sidebar_hidden: false,
+            sidebar_cursor: None,
             search: None,
             shortcuts: None,
             period: None,
@@ -132,6 +152,7 @@ impl Desk {
             last_change,
             _subscription: None,
             _focus_lost: None,
+            _tab_key: Self::tab_key(cx),
         };
         desk.open(Nav::Route(route), false, window, cx);
         desk.restore_focus(window, cx);
@@ -236,7 +257,10 @@ impl Desk {
         self._subscription = Some(cx.subscribe_in(
             &page,
             window,
-            |this, _, event: &Navigate, window, cx| this.open(event.0.clone(), true, window, cx),
+            |this, _, event: &Navigate, window, cx| match &event.0 {
+                Nav::Replace(route) => this.open(Nav::Route(route.clone()), false, window, cx),
+                nav => this.open(nav.clone(), true, window, cx),
+            },
         ));
         self.page = page.into();
         self.page_focus = None;
@@ -267,7 +291,7 @@ impl Desk {
             nav => nav,
         };
         let route = match &nav {
-            Nav::Route(route) => route.clone(),
+            Nav::Route(route) | Nav::Replace(route) => route.clone(),
             Nav::Doc(doc) if doc.schema_name() == "PrintTemplate" => {
                 Route::TemplateBuilder { name: None }
             }
@@ -294,7 +318,7 @@ impl Desk {
                 self.watch(page, window, cx);
                 Ok(())
             }
-            Nav::Route(route) => match route {
+            Nav::Route(route) | Nav::Replace(route) => match route {
                 Route::List {
                     schema,
                     title,
@@ -428,10 +452,15 @@ impl Desk {
                     self.forward.clear();
                 }
                 match &route {
-                    Route::Form { .. }
-                    | Route::Print { .. }
-                    | Route::TemplateBuilder { .. }
-                    | Route::ReportPrint(_) => {}
+                    // `isItemActive`'s `schemaNameMatch`: an entry lights its type's list,
+                    // whichever page it was opened from (a function key, Quick Search).
+                    Route::Form { schema, .. } => {
+                        if let Some(list) = self.list_item_of(schema) {
+                            self.highlight = list;
+                        }
+                    }
+                    Route::Print { .. } | Route::TemplateBuilder { .. } | Route::ReportPrint(_) => {
+                    }
                     Route::Settings { .. } => self.highlight = Route::Settings { tab: None },
                     Route::FilteredReport { name, .. } => {
                         self.highlight = Route::Report(name.clone())
@@ -459,13 +488,154 @@ impl Desk {
         }
     }
 
+    /// The sidebar entry listing `schema`: the one lit already if it does, else the first.
+    fn list_item_of(&self, schema: &str) -> Option<Route> {
+        let lists = |route: &Route| matches!(route, Route::List { schema: s, .. } if s == schema);
+        if lists(&self.highlight) {
+            return Some(self.highlight.clone());
+        }
+        self.groups
+            .iter()
+            .flat_map(|g| std::iter::once(&g.route).chain(g.items.iter().map(|i| &i.route)))
+            .find(|route| lists(route))
+            .cloned()
+    }
+
     /// Whether a sidebar entry is the page shown, as `isItemActive` decides.
     fn is_active(&self, route: &Route) -> bool {
         &self.highlight == route
     }
 
-    fn group_is_open(&self, group: &SidebarGroup) -> bool {
-        self.is_active(&group.route) || group.items.iter().any(|item| self.is_active(&item.route))
+    fn group_is_open(&self, g: usize, group: &SidebarGroup) -> bool {
+        self.is_active(&group.route)
+            || group.items.iter().any(|item| self.is_active(&item.route))
+            || self.sidebar_cursor.is_some_and(|c| c.group() == g)
+    }
+
+    /// The sidebar's rows as shown, top to bottom.
+    fn side_entries(&self) -> Vec<SideEntry> {
+        let mut entries = Vec::new();
+        for (g, group) in self.groups.iter().enumerate() {
+            entries.push(SideEntry::Group(g));
+            if self.group_is_open(g, group) {
+                entries.extend((0..group.items.len()).map(|i| SideEntry::Item(g, i)));
+            }
+        }
+        entries
+    }
+
+    fn side_route(&self, entry: SideEntry) -> Option<Route> {
+        match entry {
+            SideEntry::Group(g) => self.groups.get(g).map(|g| g.route.clone()),
+            SideEntry::Item(g, i) => self
+                .groups
+                .get(g)
+                .and_then(|g| g.items.get(i))
+                .map(|i| i.route.clone()),
+        }
+    }
+
+    /// Tab on a page with no tab stops of its own, such as the dashboard, goes to the
+    /// sidebar, and Tab in the sidebar goes back to the page. The window's root takes
+    /// Tab as an action before any key handler, so it is caught first.
+    fn tab_key(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let k = &event.keystroke;
+            let m = &k.modifiers;
+            if k.key != "tab" || m.control || m.alt || m.platform {
+                return;
+            }
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let open_modal =
+                    this.search.is_some() || this.shortcuts.is_some() || this.period.is_some();
+                if open_modal || !this.focus.is_focused(window) {
+                    return;
+                }
+                if this.sidebar_cursor.is_some() {
+                    this.sidebar_key("tab", window, cx);
+                } else {
+                    this.toggle_sidebar_keys(window, cx);
+                }
+                cx.stop_propagation();
+            });
+        })
+    }
+
+    /// Alt+S: the keyboard goes to the sidebar, on the page shown's row, or leaves it.
+    fn toggle_sidebar_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sidebar_cursor.take().is_some() {
+            self.restore_focus(window, cx);
+        } else {
+            self.sidebar_hidden = false;
+            let mut at = SideEntry::Group(0);
+            for (g, group) in self.groups.iter().enumerate() {
+                if self.is_active(&group.route) {
+                    at = SideEntry::Group(g);
+                }
+                if let Some(i) = group.items.iter().position(|i| self.is_active(&i.route)) {
+                    at = SideEntry::Item(g, i);
+                }
+            }
+            self.sidebar_cursor = Some(at);
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The sidebar's keys while it has the keyboard: Up and Down move a row, Right goes
+    /// into a group's items and Left back to the group, Enter opens the row, Esc leaves.
+    fn sidebar_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(cursor) = self.sidebar_cursor else {
+            return false;
+        };
+        let entries = self.side_entries();
+        let at = entries.iter().position(|e| *e == cursor).unwrap_or(0);
+        let next = match key {
+            "down" => entries.get(at + 1).copied(),
+            "up" => at.checked_sub(1).and_then(|i| entries.get(i)).copied(),
+            "right" => match cursor {
+                SideEntry::Group(g) if self.groups.get(g).is_some_and(|g| !g.items.is_empty()) => {
+                    Some(SideEntry::Item(g, 0))
+                }
+                _ => None,
+            },
+            "left" => match cursor {
+                SideEntry::Item(g, _) => Some(SideEntry::Group(g)),
+                _ => None,
+            },
+            "enter" | "space" => {
+                self.sidebar_cursor = None;
+                match self.side_route(cursor) {
+                    Some(route) => self.open(Nav::Route(route), true, window, cx),
+                    None => self.restore_focus(window, cx),
+                }
+                cx.notify();
+                return true;
+            }
+            "escape" => {
+                self.sidebar_cursor = None;
+                self.restore_focus(window, cx);
+                cx.notify();
+                return true;
+            }
+            // Tab goes on, out of the sidebar, to the page.
+            "tab" => {
+                self.sidebar_cursor = None;
+                self.restore_focus(window, cx);
+                cx.notify();
+                return true;
+            }
+            _ => return false,
+        };
+        if let Some(next) = next {
+            self.sidebar_cursor = Some(next);
+            cx.notify();
+        }
+        true
     }
 
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -473,10 +643,16 @@ impl Desk {
         let colors = books::sidebar_colors();
         let (hover, active_bg, mark) = (colors.hover, colors.active, colors.mark);
         let mut children: Vec<AnyElement> = Vec::new();
+        let cursor = self.sidebar_cursor;
+        let mark_cursor = move |d: Stateful<Div>, here: bool| {
+            d.when(here, |d| d.bg(hover).border_1().border_color(mark))
+        };
         for (g, group) in self.groups.iter().enumerate() {
-            let open = self.group_is_open(group);
+            let open = self.group_is_open(g, group);
+            let active = self.is_active(&group.route)
+                || group.items.iter().any(|item| self.is_active(&item.route));
             // `isGroupActive(group) && !group.items`: the row itself is the page.
-            let marked = open && group.items.is_empty();
+            let marked = active && group.items.is_empty();
             let route = group.route.clone();
             children.push(
                 div()
@@ -490,7 +666,7 @@ impl Desk {
                         d.bg(active_bg).border_l_4().border_color(mark).pl(px(12.))
                     })
                     .child(
-                        img(books::sidebar_icon(group.icon, open))
+                        img(books::sidebar_icon(group.icon, active))
                             .size_5()
                             .flex_none(),
                     )
@@ -508,6 +684,7 @@ impl Desk {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open(Nav::Route(route.clone()), true, window, cx)
                     }))
+                    .map(|d| mark_cursor(d, cursor == Some(SideEntry::Group(g))))
                     .into_any_element(),
             );
             if !open {
@@ -537,6 +714,7 @@ impl Desk {
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open(Nav::Route(route.clone()), true, window, cx)
                         }))
+                        .map(|d| mark_cursor(d, cursor == Some(SideEntry::Item(g, i))))
                         .into_any_element(),
                 );
             }
@@ -731,8 +909,11 @@ impl Desk {
             .map(|(field, value)| ((*field).to_owned(), DocValue::Text((*value).to_owned())))
             .collect();
         let doc = self.session.borrow().fyo.get_new_doc(entry.schema, values);
+        // From an entry, the new one takes its place, so Esc and Back return to where the
+        // first was opened from rather than through each entry the keys opened.
+        let remember = !matches!(self.route, Route::Form { .. });
         match doc {
-            Ok(doc) => self.open(Nav::Doc(doc), true, window, cx),
+            Ok(doc) => self.open(Nav::Doc(doc), remember, window, cx),
             Err(e) => {
                 self.error = Some(e.to_string());
                 cx.notify();
@@ -820,7 +1001,26 @@ impl Render for Desk {
                 let plain_shift = k.modifiers.shift && !pmod && !k.modifiers.alt;
                 let open_modal =
                     this.search.is_some() || this.shortcuts.is_some() || this.period.is_some();
-                if k.key == "k" && pmod && !open_modal {
+                // The sidebar has the keyboard only while the desk has the focus.
+                if this.sidebar_cursor.is_some() && !this.focus.is_focused(window) {
+                    this.sidebar_cursor = None;
+                    cx.notify();
+                }
+                if this.sidebar_cursor.is_some()
+                    && !k.modifiers.modified()
+                    && !open_modal
+                    && this.sidebar_key(&k.key, window, cx)
+                {
+                    // Taken by the sidebar.
+                } else if k.key == "s"
+                    && k.modifiers.alt
+                    && !pmod
+                    && !k.modifiers.shift
+                    && !open_modal
+                {
+                    // Alt+S: the keyboard goes to the sidebar, or back to the page.
+                    this.toggle_sidebar_keys(window, cx);
+                } else if k.key == "k" && pmod && !open_modal {
                     // `SearchBar.vue`: Ctrl+K, ⌘K on a Mac.
                     this.open_search(window, cx);
                 } else if k.key == "backspace" && plain_shift && !typing(window) && !open_modal {

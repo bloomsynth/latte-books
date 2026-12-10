@@ -11,6 +11,8 @@ pub const ESC: &str = "esc";
 pub const ENTER: &str = "enter";
 pub const UP: &str = "up";
 pub const DOWN: &str = "down";
+pub const LEFT: &str = "left";
+pub const RIGHT: &str = "right";
 pub const PAGE_UP: &str = "pageup";
 pub const PAGE_DOWN: &str = "pagedown";
 
@@ -48,12 +50,22 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             s(&[PMOD, "/"], "Open or close this Shortcuts window"),
             s(&[ALT, "G"], "Go to any page, list or report"),
             s(
+                &[ALT, "S"],
+                "Move to the sidebar: Up and Down move, Right and Left go into a group and \
+                 out, Enter opens, Esc goes back to the page",
+            ),
+            s(
                 &[ALT, "F2"],
                 "Set the working period: the dates reports open with",
             ),
             s(&["F3"], "Change the company file"),
             s(&["F11"], "Open Settings"),
             s(&[ESC], "Go back to the previous page"),
+            s(
+                &[LEFT, RIGHT],
+                "In a dialog, move between the buttons; Enter presses the outlined one, and \
+                 a button's first letter presses it, as Y for Yes and N for No",
+            ),
         ],
     },
     ShortcutGroup {
@@ -99,10 +111,6 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(&[SHIFT, ENTER], "Go to the previous field"),
             s(
-                &[CTRL, "A"],
-                "Save or Submit an entry, as Ctrl+S does (Control on a Mac)",
-            ),
-            s(
                 &[PMOD, ENTER],
                 "Leave a long text field for the next field, or open the row's form in a table",
             ),
@@ -118,15 +126,18 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(
                 &[PAGE_UP, PAGE_DOWN],
-                "Open the entry made before or after this one",
+                "Open the newer or older entry, as the list shows them, newest at the top",
             ),
             s(
                 &[CTRL, PAGE_UP, PAGE_DOWN],
-                "Go to the form's tab before or after",
+                "Go to the form's tab before or after, or Settings' tab",
             ),
             s(&[ALT, "2"], "Duplicate the entry"),
             s(&[ALT, "X"], "Cancel the entry"),
-            s(&[ALT, "D"], "Delete the entry"),
+            s(
+                &[ALT, "D"],
+                "Delete the entry, or discard a new one not yet saved",
+            ),
             s(
                 &[ESC],
                 "Leave the entry, asking first if it has unsaved changes",
@@ -230,6 +241,8 @@ pub fn key_label(key: &'static str, mac: bool) -> &'static str {
         (ENTER, true) => "return",
         (UP, _) => "↑",
         (DOWN, _) => "↓",
+        (LEFT, _) => "←",
+        (RIGHT, _) => "→",
         (PAGE_UP, true) => "page up",
         (PAGE_DOWN, true) => "page down",
         (PAGE_UP, false) => "PgUp",

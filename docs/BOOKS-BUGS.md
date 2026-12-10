@@ -801,3 +801,18 @@ what Books already saved is left as it is.
   leaves the rate as it was.
 - **How we know:** seen in Books, 2026-10-23, comparing an invoice in EUR.
 - **Test:** `the_rate_box_keeps_the_rate_as_entered`.
+
+## Quick search
+
+### Quick search offers every record type
+
+- **In Books:** `getListViewList` builds a short list of the lists people use, then
+  overwrites it with every record type that isn't a child or a single, so Quick Search
+  offers Color, Loyalty Point Entry, Coupon Code, Patch Run, Single Value and the rest,
+  whether their feature is on or not.
+- **What it does to your books:** nothing to the data, but Quick Search is crowded with
+  lists of features that are off and internal records nobody opens.
+- **In Latte:** Quick Search offers the lists the sidebar shows, by the sidebar's names.
+  A feature's lists come back when it is turned on.
+- **How we know:** from the code.
+- **Test:** `the_lists_are_the_sidebars`.

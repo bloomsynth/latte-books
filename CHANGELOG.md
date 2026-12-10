@@ -21,24 +21,34 @@ The 0.1.0-beta.4 section is the example to follow.
 
 - **Work without the mouse.** Enter moves to the next field and Shift+Enter goes back;
   past the last field, Enter asks to save. In tables, Enter fills a row and starts the
-  next, and Ctrl+D removes one. Ctrl+A saves, Esc leaves (asking first if there are
-  unsaved changes), and PageUp and PageDown open the entry before or after.
+  next, and Ctrl+D removes one. Ctrl+S saves, Esc leaves (asking first if there are
+  unsaved changes), and PageUp and PageDown open the newer or older entry, as the list
+  shows them.
 - **Function keys for new entries.** F4 Contra, F5 Payment (pay), F6 Payment (receive),
   F7 Journal Entry, F8 Sales Invoice and F9 Purchase Invoice, from anywhere. Alt+F5 and
   Alt+F6 make debit and credit notes.
 - **Keyboard lists and reports.** Up and Down move through the rows, Enter opens one,
   PageUp and PageDown change the page and Ctrl+F opens the filters.
+- **Keyboard dialogs.** In a dialog such as "Discard changes?", Left and Right (or Tab)
+  move between the buttons and Enter presses the outlined one; Y and N press Yes and No.
 - **Working period.** Alt+F2 sets the dates every report opens with, until the
   company is closed.
 - **Repeat the last narration.** Ctrl+R in a text field, such as a journal entry's
   remark, types in what the last entry of that type has there.
-- **More shortcuts.** Alt+G goes to any page, F3 changes the company file, F11 opens
-  Settings, F2 goes to an entry's or a report's dates and Ctrl+PageUp/PageDown change a
-  form's tab. Tab reaches the header buttons and form tabs, button tooltips show their
+- **More shortcuts.** Alt+S (or Tab on the dashboard) moves to the sidebar, where the
+  arrows move and Enter opens a page. Alt+G goes to any page, F3 changes the company file (pick one
+  with the arrows and Enter, or Esc to stay), F11 opens Settings, F2 goes to an entry's
+  or a report's dates and Ctrl+PageUp/PageDown change a form's or Settings' tab. In
+  Appearance, the arrows pick a theme and Space turns Dark Mode on or off. Tab
+  reaches the header buttons and form tabs, button tooltips show their
   keys, and Ctrl+/ opens the Shortcuts window, which lists them all.
 
 ### Improvements
 
+- **A tidier Quick Search.** Ctrl+K and Alt+G offer the lists in the sidebar, not every
+  kind of record the app keeps, such as those of features that are turned off. Lists,
+  new entries and reports come first, and entries are found by their own name or party,
+  so "sales" no longer lists every sales invoice.
 - **Pick a theme when you start.** Setting up a new company now lets you choose the
   theme, and shows it at once.
 

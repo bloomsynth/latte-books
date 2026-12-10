@@ -97,7 +97,12 @@ pub struct SettingsPage {
     error: Option<String>,
     /// Whether System's Advanced section is unfolded; it starts folded.
     advanced_open: bool,
+    /// On Appearance, what the keys act on: the theme cards (Left and Right pick one) or,
+    /// with `true`, Dark Mode (Space or Enter turns it on or off). Tab moves between them.
+    on_dark_mode: bool,
     focus: FocusHandle,
+    /// Appearance's Tab, caught before the window's root takes it.
+    _tab_key: Subscription,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -118,7 +123,9 @@ impl SettingsPage {
             forms: HashMap::new(),
             error: None,
             advanced_open: false,
+            on_dark_mode: false,
             focus: cx.focus_handle(),
+            _tab_key: Self::tab_key(cx),
             _subscriptions: Vec::new(),
         };
         let tab = page
@@ -187,6 +194,9 @@ impl SettingsPage {
         };
         self.tab = id;
         if id == APPEARANCE {
+            // Appearance has no form to hold the focus: Settings keeps it, for its keys.
+            self.on_dark_mode = false;
+            self.focus.focus(window, cx);
             cx.notify();
             return;
         }
@@ -321,6 +331,13 @@ impl SettingsPage {
             .v_flex()
             .p_4()
             .gap_2()
+            .border_1()
+            .rounded(books::radius_lg())
+            .border_color(if self.on_dark_mode {
+                transparent_black()
+            } else {
+                gray(500)
+            })
             .child(
                 div()
                     .text_13()
@@ -347,6 +364,14 @@ impl SettingsPage {
                     .id("dark-mode")
                     .h_flex()
                     .gap_2()
+                    .p_1()
+                    .rounded(books::radius())
+                    .border_1()
+                    .border_color(if self.on_dark_mode {
+                        gray(500)
+                    } else {
+                        transparent_black()
+                    })
                     .cursor_pointer()
                     .child(crate::widgets::check_box(on))
                     .child(div().text_13().text_color(gray(800)).child(t("Dark Mode")))
@@ -359,6 +384,54 @@ impl SettingsPage {
             } else {
                 "Used by the Default theme. The other themes keep their own colours."
             })))
+    }
+
+    /// On Appearance, Tab (or Shift+Tab) moves between the themes and Dark Mode.
+    fn tab_key(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let k = &event.keystroke;
+            let m = &k.modifiers;
+            if k.key != "tab" || m.control || m.alt || m.platform {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                if this.tab == APPEARANCE && this.focus.is_focused(window) {
+                    this.on_dark_mode = !this.on_dark_mode;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            })
+            .ok();
+        })
+    }
+
+    /// Appearance's keys: Left and Right pick the theme before or after, Space and Enter
+    /// turn Dark Mode on or off.
+    fn appearance_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match key {
+            "left" | "right" | "up" | "down" if !self.on_dark_mode => {
+                let all = theme::ThemeId::ALL;
+                let at = all
+                    .iter()
+                    .position(|id| *id == theme::current())
+                    .unwrap_or(0);
+                let n = all.len();
+                let next = if matches!(key, "right" | "down") {
+                    (at + 1) % n
+                } else {
+                    (at + n - 1) % n
+                };
+                theme::choose(all[next], cx);
+                cx.notify();
+            }
+            "space" | "enter" if self.on_dark_mode => {
+                let on = self.session.borrow().dark_mode();
+                self.set_dark_mode(!on, window, cx);
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn set_dark_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -666,12 +739,37 @@ impl Render for SettingsPage {
             .children(dialog)
             .track_focus(&self.focus)
             // `Settings.vue`: Ctrl+S (⌘S) saves, when there is something to save.
+            // Latte's own: Ctrl+PageUp and Ctrl+PageDown go to the tab before or after.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
-                if k.key == "s" && (k.modifiers.control || k.modifiers.platform) {
+                let m = &k.modifiers;
+                if k.key == "s" && (m.control || m.platform) {
                     if this.can_save(cx) {
                         this.save(window, cx);
                     }
+                    cx.stop_propagation();
+                } else if matches!(k.key.as_str(), "pageup" | "pagedown")
+                    && m.control
+                    && !m.shift
+                    && !m.alt
+                {
+                    let tabs = this.tabs();
+                    let n = tabs.len();
+                    if let Some(at) = tabs.iter().position(|t| t.id == this.tab) {
+                        let next = if k.key == "pagedown" {
+                            (at + 1) % n
+                        } else {
+                            (at + n - 1) % n
+                        };
+                        this.show(tabs[next].id, window, cx);
+                    }
+                    cx.stop_propagation();
+                } else if this.tab == APPEARANCE
+                    && !m.control
+                    && !m.alt
+                    && !m.platform
+                    && this.appearance_key(&k.key, window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))

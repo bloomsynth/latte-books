@@ -187,6 +187,30 @@ fn deleting_a_linked_document_is_a_link_validation_error() {
 }
 
 #[test]
+fn the_cancel_and_delete_keys_say_why_not() {
+    let mut fyo = payments();
+    let draft = sales_invoice(&mut fyo, 1.0);
+    assert!(
+        cannot_cancel_shortcut_message(&draft)
+            .ends_with("is not submitted, so there is nothing to cancel")
+    );
+    let invoice = submitted_invoice(&mut fyo, 1.0);
+    assert!(
+        cannot_delete_shortcut_message(&invoice)
+            .ends_with("is submitted: cancel it before deleting it")
+    );
+    let party = fyo.get_doc("Party", Some("Acme")).unwrap();
+    assert_eq!(
+        cannot_cancel_shortcut_message(&party),
+        "Acme cannot be cancelled"
+    );
+    assert_eq!(
+        cannot_delete_shortcut_message(&party),
+        "Acme cannot be deleted"
+    );
+}
+
+#[test]
 fn cancelling_an_invoice_names_its_payments() {
     let mut fyo = payments();
     let invoice = submitted_invoice(&mut fyo, 1.0);

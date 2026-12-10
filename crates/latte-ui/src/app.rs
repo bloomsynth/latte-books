@@ -108,11 +108,16 @@ impl LatteApp {
         let shared: Shared = std::rc::Rc::new(std::cell::RefCell::new(session));
         let desk = cx.new(|cx| Desk::new(shared, route, window, cx));
         self._subscriptions = vec![
-            cx.subscribe_in(&desk, window, |this, _, _: &ChangeFile, window, cx| {
+            cx.subscribe_in(&desk, window, |this, desk, _: &ChangeFile, window, cx| {
+                let back = desk.read(cx).path();
                 window.set_window_title("Latte Books");
                 // `showDbSelector` clears what the company kept: the recent searches.
                 session::set_config_value(crate::search_bar::RECENTS_KEY, "[]");
-                this.show_selector(None, window, cx)
+                this.show_selector(None, window, cx);
+                // Esc opens the company left again.
+                if let Screen::Selector(selector) = &this.screen {
+                    selector.update(cx, |selector, _| selector.back = Some(back));
+                }
             }),
             cx.subscribe_in(&desk, window, |this, desk, event: &Reopen, window, cx| {
                 let path = desk.read(cx).path();

@@ -196,14 +196,13 @@ impl Searcher {
     }
 
     /// `search(input)`: the recent items while the input is empty or starts with "#" or
-    /// "recent", then Docs by keyword priority, then the non-doc items, each sorted by
-    /// fuzzy distance; with an empty input no Docs show (as Books).
+    /// "recent", then the lists, new entries, reports and pages, then Docs by keyword
+    /// priority, each sorted by fuzzy distance; with an empty input no Docs show (as
+    /// Books). Books puts Docs of priority above 0 first, so "sales" filled the window
+    /// with invoices and hid the Sales Invoices list.
     pub fn search(&self, input: &str) -> Vec<SearchItem> {
         let grouped = self.grouped_keywords();
         let mut keys: Vec<i64> = grouped.keys().copied().collect();
-        if !keys.contains(&0) {
-            keys.push(0);
-        }
         keys.sort_by(|a, b| b.cmp(a));
 
         let mut items = Vec::new();
@@ -213,12 +212,10 @@ impl Searcher {
         if show_recent && self.group_on(SearchGroup::Recent) {
             items.extend(self.recent_items(&recent_search_term(input)));
         }
+        self.push_non_doc_search_items(&mut items, input);
         for key in keys {
             if let Some(keywords) = grouped.get(&key) {
                 self.push_doc_search_items(keywords, &mut items, input);
-            }
-            if key == 0 {
-                self.push_non_doc_search_items(&mut items, input);
             }
         }
         items
@@ -635,12 +632,10 @@ impl Searcher {
             return;
         }
         let matches = keywords.iter().filter_map(|keyword| {
-            // `_getValueListFromKeyword`: the values and the schema's name.
-            let values = keyword
-                .values
-                .iter()
-                .map(String::as_str)
-                .chain([keyword.schema_name.as_str()]);
+            // `_getValueListFromKeyword`, without the schema's name: an entry is found by
+            // its own values (name, party), not by its type, which "sales" would match in
+            // every sales invoice.
+            let values = keyword.values.iter().map(String::as_str);
             match_and_distance(input, values).map(|d| (self.doc_search_item(keyword), d))
         });
         items.extend(sorted(matches));
@@ -850,34 +845,25 @@ fn report_list(fyo: &Fyo) -> Vec<SearchItem> {
         .collect()
 }
 
-/// `getListViewList`: a list of every schema that isn't a child or single (Books builds a
-/// shorter list, then overwrites it with every schema), and the filtered lists.
+/// `getListViewList`, cut to the lists the sidebar shows, by its names. Books lists
+/// every schema that isn't a child or single, so the lists of features that are off
+/// (Color, Loyalty Point Entry, Coupon Code) and records nobody opens (Patch Run, Single
+/// Value) were offered too. A feature's lists come back when it is turned on, as its
+/// sidebar entries do.
 fn list_view_list(fyo: &Fyo) -> Vec<SearchItem> {
-    let list = |label: &str, schema: &str, filters: Option<&str>| {
-        let target = SearchTarget::Route(Route::list(schema, label, filters));
-        item(label, SearchGroup::List, target)
-    };
-
-    let mut items: Vec<SearchItem> = fyo
-        .db
-        .schema_map()
-        .keys()
-        .filter_map(|name| fyo.schema(name))
-        .filter(|s| !s.is_child && !s.is_single)
-        .map(|s| list(&s.label, &s.name, None))
-        .collect();
-
-    for (label, schema, filters) in [
-        ("Customers", "Party", "Customers"),
-        ("Suppliers", "Party", "Suppliers"),
-        ("Party", "Party", "Party"),
-        ("Sales Items", "Item", "SalesItems"),
-        ("Sales Payments", "Payment", "SalesPayments"),
-        ("Purchase Items", "Item", "PurchaseItems"),
-        ("Items", "Item", "Items"),
-        ("Purchase Payments", "Payment", "PurchasePayments"),
-    ] {
-        items.push(list(label, schema, Some(filters)));
+    let mut items: Vec<SearchItem> = Vec::new();
+    for group in crate::views::sidebar::sidebar(fyo) {
+        let rows = std::iter::once((group.label.clone(), group.route.clone())).chain(
+            group
+                .items
+                .iter()
+                .map(|i| (i.label.clone(), i.route.clone())),
+        );
+        for (label, route) in rows {
+            if matches!(route, Route::List { .. }) && !items.iter().any(|i| i.label == label) {
+                items.push(item(&label, SearchGroup::List, SearchTarget::Route(route)));
+            }
+        }
     }
     items
 }
@@ -914,6 +900,24 @@ mod tests {
         assert_eq!(fuzzy_match("", "abc"), (true, 2.0));
         assert_eq!(fuzzy_match("abd", "abc"), (false, NO_MATCH));
         assert_eq!(fuzzy_match("ba", "ab"), (false, NO_MATCH));
+    }
+
+    #[test]
+    fn the_lists_are_the_sidebars() {
+        let file = TempFile::new("search lists");
+        let fyo = indian_company(&file);
+        let searcher = Searcher::new(&fyo).unwrap();
+        let lists: Vec<String> = searcher
+            .search("")
+            .into_iter()
+            .filter(|i| i.group == SearchGroup::List)
+            .map(|i| i.label)
+            .collect();
+        assert!(lists.iter().any(|l| l == "Sales Invoices"), "{lists:?}");
+        assert!(lists.iter().any(|l| l == "Customers"), "{lists:?}");
+        for hidden in ["Color", "Loyalty Point Entry", "Patch Run", "Single Value"] {
+            assert!(!lists.iter().any(|l| l == hidden), "{hidden} in {lists:?}");
+        }
     }
 
     #[test]
@@ -1031,6 +1035,11 @@ mod tests {
         assert_eq!(party.schema_label.as_deref(), Some("Party"));
         // The role's option label.
         assert_eq!(party.more, ["", "Customer"]);
+
+        // A type's name finds its list first, and not every entry of the type.
+        let items = searcher.search("sales");
+        assert_eq!(items[0].group, SearchGroup::List, "{:?}", items[0]);
+        assert!(!items.iter().any(|i| i.label == invoice_name), "{items:?}");
 
         // An invoice row (priority -150) comes after the non-doc items and opens the
         // invoice.

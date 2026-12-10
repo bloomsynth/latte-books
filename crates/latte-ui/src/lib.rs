@@ -52,6 +52,9 @@ pub use session::{config_dir, recent_files};
 #[derive(Clone)]
 pub enum Nav {
     Route(Route),
+    /// A route in place of the page shown, which Back skips, as PageUp and PageDown
+    /// open the entry beside one: Back still returns to where the first was opened from.
+    Replace(Route),
     Doc(Doc),
     /// The company opened again, then the route: a saved Customize Form changes the
     /// schemas, which are built when a file is opened.

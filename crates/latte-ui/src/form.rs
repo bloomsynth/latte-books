@@ -325,8 +325,8 @@ pub struct FormPage {
     scanned: (String, Option<std::time::Instant>),
     /// `cooldown`: the code just scanned, so one scan isn't added twice.
     cooldown: Option<(String, std::time::Instant)>,
-    /// Ctrl+A saves wherever the focus is in the form, before a field selects all.
-    _save_key: Subscription,
+    /// Enter in an empty multi-line field goes on, before the field takes it.
+    _enter_key: Subscription,
     /// A value was set or a row added or removed here.
     touched: bool,
     /// The link field a quick edit panel was opened from to make its value, which takes
@@ -427,25 +427,19 @@ impl FormPage {
             focus_on_open: true,
             scanned: (String::new(), None),
             cooldown: None,
-            _save_key: Self::save_key(cx),
+            _enter_key: Self::enter_key(cx),
             touched: false,
             return_to: None,
         }
     }
 
-    /// The keys a text field would take first, caught before it:
-    /// - Ctrl+A (on every platform, so ⌘A still selects all on a Mac) saves or submits as
-    ///   Ctrl+S does, where a field would select all;
-    /// - Enter in an empty multi-line field goes on, as in any other field; once something
-    ///   is typed there, it starts a new line.
-    fn save_key(cx: &mut Context<Self>) -> Subscription {
+    /// Enter in an empty multi-line field goes on, as in any other field, caught before
+    /// the field takes it; once something is typed there, it starts a new line.
+    fn enter_key(cx: &mut Context<Self>) -> Subscription {
         let this = cx.entity().downgrade();
         cx.intercept_keystrokes(move |event, window, cx| {
             let k = &event.keystroke;
-            let m = &k.modifiers;
-            let save = k.key == "a" && m.control && !m.shift && !m.alt && !m.platform;
-            let enter = k.key == "enter" && !m.modified();
-            if !save && !enter {
+            if k.key != "enter" || k.modifiers.modified() {
                 return;
             }
             let Some(this) = this.upgrade() else {
@@ -458,16 +452,11 @@ impl FormPage {
                     || !this.focus.contains_focused(window, cx)
                     || this.pending.is_some()
                     || this.error.is_some()
+                    || !this.in_empty_text(window, cx)
                 {
                     return;
                 }
-                if save {
-                    this.save_or_submit_shortcut(window, cx);
-                } else if this.in_empty_text(window, cx) {
-                    this.move_focus(true, window, cx);
-                } else {
-                    return;
-                }
+                this.move_focus(true, window, cx);
                 cx.stop_propagation();
             });
         })
@@ -2599,7 +2588,7 @@ impl FormPage {
         }
     }
 
-    /// PageUp and PageDown on a saved form: the entry made before or after it.
+    /// PageUp and PageDown on a saved form: the entry made after or before it.
     fn open_neighbour(&mut self, later: bool, cx: &mut Context<Self>) -> bool {
         if self.doc.dirty() {
             return false;
@@ -2609,7 +2598,7 @@ impl FormPage {
             form_view::neighbour(&s.fyo, &self.doc, later)
         };
         match name {
-            Ok(Some(name)) => cx.emit(Navigate(Nav::Route(Route::Form {
+            Ok(Some(name)) => cx.emit(Navigate(Nav::Replace(Route::Form {
                 schema: self.doc.schema_name().to_owned(),
                 name: Some(name),
             }))),
@@ -2638,20 +2627,30 @@ impl FormPage {
             cx.notify();
         } else {
             let toast = Toast::new(
-                form_view::cannot_cancel_message(&self.doc),
+                form_view::cannot_cancel_shortcut_message(&self.doc),
                 DialogKind::Warning,
             );
             self.toast(toast.short(), window, cx);
         }
     }
 
+    /// Alt+D deletes a saved entry that can go, asking first. A new entry, never saved,
+    /// is discarded instead, as Esc does: asked about if something was typed in it.
     fn delete_shortcut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let doc = &self.doc;
-        if doc.inserted() && doc.can_delete() && !doc.schema().is_single {
+        if doc.schema().is_single {
+            return;
+        }
+        if !doc.inserted() {
+            self.ask_leave(window, cx);
+        } else if doc.can_delete() {
             self.pending = Some(Pending::Delete);
             cx.notify();
         } else {
-            let toast = Toast::new(form_view::cannot_cancel_message(doc), DialogKind::Warning);
+            let toast = Toast::new(
+                form_view::cannot_delete_shortcut_message(doc),
+                DialogKind::Warning,
+            );
             self.toast(toast.short(), window, cx);
         }
     }
@@ -5204,6 +5203,7 @@ impl FormPage {
                     && !k.modifiers.shift
                     && !k.modifiers.alt
                     && self.quick.is_none()
+                    && !self.embedded
                     && self.tabs.len() > 1 =>
             {
                 let n = self.tabs.len();
@@ -5225,7 +5225,9 @@ impl FormPage {
                     && !self.embedded
                     && !self.in_text(window, cx) =>
             {
-                if !self.open_neighbour(k.key == "pagedown", cx) {
+                // As the list shows them, newest first: PageUp the newer entry, PageDown
+                // the older one.
+                if !self.open_neighbour(k.key == "pageup", cx) {
                     return;
                 }
                 true

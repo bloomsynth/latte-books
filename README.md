@@ -189,7 +189,7 @@ can switch without losing anything:
   carry on, with no export or import, and Frappe Books can still open it afterwards. A
   file last opened by an older version needs opening once in v0.36.0 first.
 - **The same accounting, with fixes.** The ledger is checked against Frappe Books, and
-  [80 of its bugs are fixed](docs/BOOKS-BUGS.md). Every difference is in
+  [81 of its bugs are fixed](docs/BOOKS-BUGS.md). Every difference is in
   [docs/DEVIATIONS.md](docs/DEVIATIONS.md).
 - **Not carried over:** ERPNext sync.
 

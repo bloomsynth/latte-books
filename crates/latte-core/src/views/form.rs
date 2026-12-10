@@ -260,6 +260,29 @@ pub fn cannot_cancel_message(doc: &Doc) -> String {
     }
 }
 
+/// Alt+X on an entry that can't be cancelled: why not, as a cancel only undoes a
+/// submitted entry.
+pub fn cannot_cancel_shortcut_message(doc: &Doc) -> String {
+    let label = reference_label(doc);
+    if !doc.schema().is_submittable {
+        format!("{label} cannot be cancelled")
+    } else if doc.is_cancelled() {
+        format!("{label} is already cancelled")
+    } else {
+        format!("{label} is not submitted, so there is nothing to cancel")
+    }
+}
+
+/// Alt+D on a saved entry that can't be deleted: a submitted one is cancelled first.
+pub fn cannot_delete_shortcut_message(doc: &Doc) -> String {
+    let label = reference_label(doc);
+    if doc.is_submitted() {
+        format!("{label} is submitted: cancel it before deleting it")
+    } else {
+        format!("{label} cannot be deleted")
+    }
+}
+
 /// The exchange rate control of a document in another currency (`canShowExchangeRate`):
 /// the document's currency, the company's, and the rate.
 pub fn exchange_rate(fyo: &Fyo, doc: &Doc) -> Option<(String, String, f64)> {
@@ -880,7 +903,7 @@ pub fn last_text(fyo: &Fyo, doc: &Doc, fieldname: &str) -> Result<Option<String>
 }
 
 /// The saved entry of the same type made just before `doc` (`later` false) or just after
-/// it, for PageUp and PageDown on a form. Entries are in the order they were made.
+/// it, for PageDown and PageUp on a form. Entries are in the order they were made.
 pub fn neighbour(fyo: &Fyo, doc: &Doc, later: bool) -> Result<Option<String>, Error> {
     let Some(name) = doc.name().filter(|_| doc.inserted()) else {
         return Ok(None);
