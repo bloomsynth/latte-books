@@ -2598,7 +2598,7 @@ impl FormPage {
             form_view::neighbour(&s.fyo, &self.doc, later)
         };
         match name {
-            Ok(Some(name)) => cx.emit(Navigate(Nav::Route(Route::Form {
+            Ok(Some(name)) => cx.emit(Navigate(Nav::Replace(Route::Form {
                 schema: self.doc.schema_name().to_owned(),
                 name: Some(name),
             }))),

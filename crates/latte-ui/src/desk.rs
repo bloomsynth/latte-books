@@ -236,7 +236,10 @@ impl Desk {
         self._subscription = Some(cx.subscribe_in(
             &page,
             window,
-            |this, _, event: &Navigate, window, cx| this.open(event.0.clone(), true, window, cx),
+            |this, _, event: &Navigate, window, cx| match &event.0 {
+                Nav::Replace(route) => this.open(Nav::Route(route.clone()), false, window, cx),
+                nav => this.open(nav.clone(), true, window, cx),
+            },
         ));
         self.page = page.into();
         self.page_focus = None;
@@ -267,7 +270,7 @@ impl Desk {
             nav => nav,
         };
         let route = match &nav {
-            Nav::Route(route) => route.clone(),
+            Nav::Route(route) | Nav::Replace(route) => route.clone(),
             Nav::Doc(doc) if doc.schema_name() == "PrintTemplate" => {
                 Route::TemplateBuilder { name: None }
             }
@@ -294,7 +297,7 @@ impl Desk {
                 self.watch(page, window, cx);
                 Ok(())
             }
-            Nav::Route(route) => match route {
+            Nav::Route(route) | Nav::Replace(route) => match route {
                 Route::List {
                     schema,
                     title,
