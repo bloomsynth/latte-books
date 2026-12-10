@@ -83,7 +83,8 @@ enum Control {
         state: Entity<TextareaState>,
         _subscription: Subscription,
     },
-    Check,
+    /// A tab stop of its own, so the box can be reached with the keyboard.
+    Check(FocusHandle),
     Display,
     /// `AttachImage.vue`: a picture kept in the field as a data URL.
     Image,
@@ -692,7 +693,7 @@ impl FormPage {
                 (Some(Control::Input { .. }), Kind::Input)
                     | (Some(Control::Text { .. }), Kind::Text)
                     | (Some(Control::Link { .. }), Kind::Link)
-                    | (Some(Control::Check), Kind::Check)
+                    | (Some(Control::Check(_)), Kind::Check)
                     | (Some(Control::Display), Kind::Display)
                     | (Some(Control::Image), Kind::Image)
                     | (Some(Control::Attachment), Kind::Attachment)
@@ -906,21 +907,23 @@ impl FormPage {
     /// `scanListener`: a scanner types its digits faster than anyone can (20ms apart at
     /// most), ending with Enter or a pause; 12 digits or more are a barcode, wherever the
     /// focus is.
-    fn scan_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Returns whether the key ended a scan (a scanner types the code, then Enter).
+    fn scan_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         use std::time::{Duration, Instant};
         if self.barcode.is_none() {
-            return;
+            return false;
         }
         if key == "enter" {
-            if self.scanned.0.len() >= 12 {
+            let scanned = self.scanned.0.len() >= 12;
+            if scanned {
                 let code = std::mem::take(&mut self.scanned.0);
                 self.scan(&code, window, cx);
             }
             self.scanned.0.clear();
-            return;
+            return scanned;
         }
         if key.len() != 1 || !key.chars().all(|c| c.is_ascii_digit()) {
-            return;
+            return false;
         }
         let now = Instant::now();
         if self
@@ -949,6 +952,7 @@ impl FormPage {
             .ok();
         })
         .detach();
+        false
     }
 
     /// `Barcode.vue`'s `selectItem`, then `addItem`.
@@ -1458,6 +1462,7 @@ impl FormPage {
                 let create = f.create;
                 let state = cx.new(|cx| {
                     let mut link = LinkInput::new(options, placeholder, window, cx)
+                        .pass_enter()
                         .linkable(is_link)
                         .quick_view(quick_view);
                     if is_link {
@@ -1505,7 +1510,7 @@ impl FormPage {
                     _subscriptions: [picked, opened, created, bypassed],
                 }
             }
-            Kind::Check => Control::Check,
+            Kind::Check => Control::Check(cx.focus_handle().tab_stop(true)),
             Kind::Display => Control::Display,
             Kind::Image => Control::Image,
             Kind::Attachment => Control::Attachment,
@@ -3389,7 +3394,9 @@ impl FormPage {
                     .into_any_element()
             }
             Some(Control::Link { state, .. }) => state.clone().into_any_element(),
-            Some(Control::Check) => {
+            Some(Control::Check(focus)) => {
+                let focus = focus.clone();
+                let focused = focus.is_focused(window);
                 let checked = latte_core::fyo::model::helpers::is_truthy(self.current_value(key));
                 let key2 = key.clone();
                 let id: SharedString = format!("{key:?}").into();
@@ -3409,6 +3416,7 @@ impl FormPage {
                     field::is_read_only(f, &ctx)
                 };
                 // `Check.vue`: the box, then the label, in a bordered frame in the form.
+                // A tab stop: focused, Space ticks or unticks it (a click from the keyboard).
                 div()
                     .id(ElementId::Name(id))
                     .h_flex()
@@ -3418,11 +3426,16 @@ impl FormPage {
                             .px_3()
                             .rounded(books::radius())
                             .border_1()
-                            .border_color(gray(200))
+                            .border_color(if focused { gray(400) } else { gray(200) })
                             .bg(if read_only { gray(50) } else { gray(25) })
                     })
-                    .when(in_table, |d| d.px_2().h(px(32.)))
-                    .when(!read_only, |d| d.cursor_pointer())
+                    .when(in_table, |d| {
+                        d.px_2()
+                            .h(px(32.))
+                            .rounded(books::radius())
+                            .when(focused, |d| d.bg(gray(100)))
+                    })
+                    .when(!read_only, |d| d.cursor_pointer().track_focus(&focus))
                     .child(check_box(checked))
                     .children(label.map(|l| div().ml_3().text_13().text_color(gray(600)).child(l)))
                     .when(!read_only, |d| {
@@ -4236,6 +4249,12 @@ impl FormPage {
     /// `QuickEditForm.vue`: Close and Save or Submit, the title (and picture), then the
     /// fields, label beside control (`TwoColumnForm.vue`, columns 1.1 : 2).
     fn render_quick(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // A new document's panel takes the focus, in its first empty field.
+        if std::mem::take(&mut self.focus_on_open) && self.doc.not_inserted() {
+            cx.defer_in(window, |this, window, cx| {
+                this.focus_first_empty(window, cx)
+            });
+        }
         let doc = &self.doc;
         let action = if doc.can_save() || doc.not_inserted() {
             Some(
@@ -4416,6 +4435,136 @@ impl FormPage {
             .into_any_element()
     }
 
+    /// The controls Enter moves through, in the order they are shown: a quick edit panel's
+    /// title, then each field that can be edited, a table's cells row by row. Each comes
+    /// with the form section it is in, to scroll to.
+    fn focus_order(&self, cx: &App) -> Vec<(Key, FocusHandle, usize)> {
+        let fields: Vec<(Field, usize)> = match &self.quick {
+            Some(_) => {
+                let mut fields: Vec<Field> = self.title_field().into_iter().collect();
+                for f in self.shown_fields() {
+                    if !fields.iter().any(|g| g.fieldname == f.fieldname) {
+                        fields.push(f);
+                    }
+                }
+                fields.into_iter().map(|f| (f, 0)).collect()
+            }
+            // The sections as `render` lists them: those with fields.
+            None => self
+                .tabs
+                .get(self.tab)
+                .map(|t| {
+                    t.sections
+                        .iter()
+                        .filter(|s| !s.fields.is_empty())
+                        .enumerate()
+                        .flat_map(|(i, s)| s.fields.iter().map(move |f| (f.clone(), i)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
+        let s = self.session.borrow();
+        let ctx = field::context(&s.fyo, &self.doc, None);
+        let mut keys = Vec::new();
+        for (f, section) in &fields {
+            if f.fieldtype == Some(FieldType::Table) {
+                let columns = field::table_columns(&s.fyo, f);
+                for (i, row) in self.doc.table(&f.fieldname).iter().enumerate() {
+                    let row_ctx = field::context(&s.fyo, row, Some(&self.doc));
+                    for c in columns.iter().filter(|c| !field::is_read_only(c, &row_ctx)) {
+                        let key = Key::Cell(f.fieldname.clone(), i, c.fieldname.clone());
+                        keys.push((key, *section));
+                    }
+                }
+            } else if !field::is_read_only(f, &ctx) {
+                keys.push((Key::Field(f.fieldname.clone()), *section));
+            }
+        }
+        keys.into_iter()
+            .filter_map(|(key, section)| {
+                let handle = match self.controls.get(&key)? {
+                    Control::Input { state, .. } => state.focus_handle(cx),
+                    Control::Text { state, .. } => state.focus_handle(cx),
+                    Control::Link { state, .. } => state.read(cx).focus_handle(cx),
+                    Control::Check(focus) => focus.clone(),
+                    _ => return None,
+                };
+                Some((key, handle, section))
+            })
+            .collect()
+    }
+
+    /// Moves the focus to the next field (`forward`) or the previous one. With no field
+    /// focused, the first field takes it if the form has the focus. Returns whether the
+    /// key was used.
+    fn move_focus(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let order = self.focus_order(cx);
+        let at = order
+            .iter()
+            .position(|(_, h, _)| h.contains_focused(window, cx));
+        let next = match at {
+            Some(i) if forward => i + 1,
+            Some(i) => match i.checked_sub(1) {
+                Some(i) => i,
+                None => return true,
+            },
+            None if self.focus.is_focused(window) && forward => 0,
+            None => return false,
+        };
+        match order.get(next) {
+            Some((key, handle, section)) => self.focus_field(key, handle, *section, window, cx),
+            // Past the last field the form keeps the focus, so its shortcuts still work.
+            None => self.focus.focus(window, cx),
+        }
+        true
+    }
+
+    /// A new entry starts in its first empty field, as the party of an invoice.
+    fn focus_first_empty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let order = self.focus_order(cx);
+        let empty = order.iter().find(|(key, ..)| {
+            matches!(key, Key::Field(_))
+                && self.current_value(key).is_none_or(|v| {
+                    matches!(v, DocValue::Null) || matches!(v, DocValue::Text(t) if t.is_empty())
+                })
+        });
+        if let Some((key, handle, section)) = empty.or(order.first()) {
+            self.focus_field(key, handle, *section, window, cx);
+        }
+    }
+
+    fn focus_field(
+        &self,
+        key: &Key,
+        handle: &FocusHandle,
+        section: usize,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        handle.focus(window, cx);
+        if self.quick.is_none() {
+            // The field's section comes into view, as far as it must.
+            self.scroll.scroll_to_item(section);
+        }
+        // What the field shows is selected, so typing replaces it. Deferred: the field
+        // left can still be filling this one in (an invoice's party sets its account).
+        match self.controls.get(key) {
+            Some(Control::Input { state, .. }) => {
+                let state = state.clone();
+                window.defer(cx, move |window, cx| {
+                    state.update(cx, |input, cx| input.select_all(window, cx))
+                });
+            }
+            Some(Control::Link { state, .. }) => {
+                let state = state.clone();
+                window.defer(cx, move |window, cx| {
+                    state.update(cx, |link, cx| link.select_all(window, cx))
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// `routeToPrevious`: a saved document's changes are dropped, and the panel closes.
     fn close_quick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.doc.dirty() && self.doc.inserted() {
@@ -4431,10 +4580,26 @@ impl FormPage {
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &event.keystroke;
         let pmod = k.modifiers.control || k.modifiers.platform;
-        if !pmod && self.quick.is_none() {
-            self.scan_key(&k.key.clone(), window, cx);
-        }
+        let scanned = !pmod && self.quick.is_none() && self.scan_key(&k.key.clone(), window, cx);
         let handled = match k.key.as_str() {
+            // A scanner's Enter ends its code.
+            "enter" if scanned => true,
+            // Ctrl+Enter leaves a multi-line field, where Enter starts a new line.
+            "enter" if pmod && !k.modifiers.shift && !k.modifiers.alt && !self.embedded => {
+                if !self.move_focus(true, window, cx) {
+                    return;
+                }
+                true
+            }
+            // Enter (Shift+Enter) goes on to the next field (back to the previous one), as
+            // leaving it settles what was typed. Multi-line fields keep Enter for a new
+            // line, and an open list or picker takes it first.
+            "enter" if !pmod && !k.modifiers.alt && !self.embedded => {
+                if !self.move_focus(!k.modifiers.shift, window, cx) {
+                    return;
+                }
+                true
+            }
             "s" if pmod => {
                 if self.pending.is_none() && self.error.is_none() {
                     self.save_or_submit_shortcut(window, cx);
@@ -4610,13 +4775,24 @@ impl Render for FormPage {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .child(div().v_flex().w_full().children(sections)),
+                    .v_flex()
+                    // Each section a child of its own, so a field's can be scrolled to.
+                    .children(
+                        sections
+                            .into_iter()
+                            .map(|section| div().flex_none().w_full().child(section)),
+                    ),
             )
             .children(tab_bar);
 
         // The form takes the focus from the desk when it opens, so its shortcuts work.
         if std::mem::take(&mut self.focus_on_open) {
             self.focus.focus(window, cx);
+            if self.doc.not_inserted() {
+                cx.defer_in(window, |this, window, cx| {
+                    this.focus_first_empty(window, cx)
+                });
+            }
         }
         let buttons = self.header_buttons(window, cx);
         let left = self.header_left(window, cx);
