@@ -752,8 +752,11 @@ impl Desk {
             .map(|(field, value)| ((*field).to_owned(), DocValue::Text((*value).to_owned())))
             .collect();
         let doc = self.session.borrow().fyo.get_new_doc(entry.schema, values);
+        // From an entry, the new one takes its place, so Esc and Back return to where the
+        // first was opened from rather than through each entry the keys opened.
+        let remember = !matches!(self.route, Route::Form { .. });
         match doc {
-            Ok(doc) => self.open(Nav::Doc(doc), true, window, cx),
+            Ok(doc) => self.open(Nav::Doc(doc), remember, window, cx),
             Err(e) => {
                 self.error = Some(e.to_string());
                 cx.notify();
