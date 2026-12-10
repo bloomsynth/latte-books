@@ -98,6 +98,8 @@ pub struct LinkInput {
     mandatory: bool,
     /// `size="small"`: `px-2 py-1`, as report filters are.
     small: bool,
+    /// In a form, Enter goes on to the next field once it has picked, so the host sees it.
+    pass_enter: bool,
     scroll: ScrollHandle,
     _subscriptions: [Subscription; 2],
 }
@@ -152,6 +154,7 @@ impl LinkInput {
             show_quick_view: false,
             mandatory: false,
             small: false,
+            pass_enter: false,
             scroll: ScrollHandle::new(),
             _subscriptions: [subscription, tab],
         }
@@ -160,6 +163,13 @@ impl LinkInput {
     /// As a table cell: no frame.
     pub fn bare(mut self) -> Self {
         self.bordered = false;
+        self
+    }
+
+    /// Lets Enter through to the host after it picks (or closes the list), so a form can
+    /// move on to its next field.
+    pub fn pass_enter(mut self) -> Self {
+        self.pass_enter = true;
         self
     }
 
@@ -261,6 +271,22 @@ impl LinkInput {
         self.input.focus_handle(cx).is_focused(window)
     }
 
+    /// Selects what the field shows, so typing replaces it.
+    pub fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input
+            .update(cx, |input, cx| input.select_all(window, cx));
+    }
+
+    /// What the field shows now, typed or picked.
+    pub fn text(&self, cx: &App) -> String {
+        self.query(cx)
+    }
+
+    /// The text input's focus.
+    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+
     fn query(&self, cx: &App) -> String {
         self.input.read(cx).value().trim().to_owned()
     }
@@ -341,7 +367,15 @@ impl LinkInput {
                     self.open = false;
                 } else {
                     self.keyword = Some(typed);
+                    if self.pass_enter {
+                        // The best match is highlighted, so Enter takes it.
+                        self.highlighted = None;
+                    }
                     self.open_list(cx);
+                    if self.pass_enter {
+                        self.highlighted =
+                            self.items.iter().position(|i| matches!(i, Item::Option(_)));
+                    }
                 }
             }
             InputEvent::Blur => self.on_blur(window, cx),
@@ -461,14 +495,40 @@ impl LinkInput {
             }
             "enter" if self.open && count > 0 => {
                 // `selectHighlightedItem`: the highlighted item, or the only one.
-                match self.highlighted {
-                    Some(h) => self.choose(h, window, cx),
-                    None if count == 1 => self.choose(0, window, cx),
-                    None => {}
+                // Passing Enter on, leaving the field settles what was typed instead.
+                let chosen = match self.highlighted {
+                    Some(h) => Some(h),
+                    None if count == 1 && !self.pass_enter => Some(0),
+                    None => None,
+                };
+                // Create and Disable Filters open something else: the field stays.
+                let stays = chosen.is_some_and(|i| {
+                    matches!(self.items.get(i), Some(Item::Create | Item::DisableFilters))
+                });
+                if let Some(i) = chosen {
+                    self.choose(i, window, cx);
                 }
                 self.open = false;
+                if self.pass_enter && !stays {
+                    // The host moves on; leaving the field settles what was typed.
+                    cx.notify();
+                    return;
+                }
             }
             "escape" if self.open => self.open = false,
+            // Alt+C makes a new document of the link's type, named what was typed.
+            "c" if event.keystroke.modifiers.alt
+                && !event.keystroke.modifiers.control
+                && !event.keystroke.modifiers.platform
+                && self.is_link
+                && self.create =>
+            {
+                let typed: SharedString = self.keyword.clone().unwrap_or_default().into();
+                self.open = false;
+                self.keyword = None;
+                self.restore(window, cx);
+                cx.emit(LinkCreate(typed));
+            }
             _ => return,
         }
         if let Some(h) = self.highlighted {

@@ -17,6 +17,20 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### What's new
+
+- **Work without the mouse.** Enter moves to the next field and Shift+Enter goes back;
+  past the last field, Enter asks to save. In tables, Enter fills a row and starts the
+  next, and Ctrl+D removes one. Ctrl+A saves, Esc leaves (asking first if there are
+  unsaved changes), and PageUp and PageDown open the entry before or after.
+- **Function keys for new entries.** F4 Contra, F5 Payment (pay), F6 Payment (receive),
+  F7 Journal Entry, F8 Sales Invoice and F9 Purchase Invoice, from anywhere. Alt+F5 and
+  Alt+F6 make debit and credit notes.
+- **Keyboard lists and reports.** Up and Down move through the rows, Enter opens one,
+  PageUp and PageDown change the page and Ctrl+F opens the filters.
+- **More shortcuts.** Alt+G goes to any page, F3 changes the company file, F11 opens
+  Settings and F2 goes to an entry's date. Shortcuts in the sidebar lists them all.
+
 ### Improvements
 
 - **Pick a theme when you start.** Setting up a new company now lets you choose the

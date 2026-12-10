@@ -148,6 +148,20 @@ impl FilterDropdown {
             .collect()
     }
 
+    /// Ctrl+F: the menu opens with the focus in its first filter's field, a new filter's
+    /// if there is none; Tab goes on to its condition and value, and Enter applies.
+    pub fn open_from_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rows.is_empty() {
+            let field = self.fields.first().cloned().unwrap_or_default();
+            self.add_row(&field, "like", "", window, cx);
+        }
+        self.open = true;
+        if let Some(row) = self.rows.first() {
+            row.field.read(cx).focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
     fn apply(&mut self, cx: &mut Context<Self>) {
         let filters = self.filters(cx);
         self.applied = filters.len();

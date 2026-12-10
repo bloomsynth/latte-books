@@ -9,6 +9,10 @@ pub const ALT: &str = "alt";
 pub const DELETE: &str = "delete";
 pub const ESC: &str = "esc";
 pub const ENTER: &str = "enter";
+pub const UP: &str = "up";
+pub const DOWN: &str = "down";
+pub const PAGE_UP: &str = "pageup";
+pub const PAGE_DOWN: &str = "pagedown";
 
 /// One shortcut: its keys and what it does.
 pub struct Shortcut {
@@ -27,9 +31,10 @@ const fn s(keys: &'static [&'static str], description: &'static str) -> Shortcut
     Shortcut { keys, description }
 }
 
-/// The groups, as Books lists them. The descriptions of Entry's Save and Delete are
-/// Books' sentences joined with a space.
-pub const GROUPS: [ShortcutGroup; 6] = [
+/// The groups, as Books lists them, with Latte's keyboard-first keys added: the New
+/// Entries and Report groups are Latte's own. The descriptions of Entry's Save and Delete
+/// are Books' sentences joined with a space.
+pub const GROUPS: [ShortcutGroup; 8] = [
     ShortcutGroup {
         label: "Global",
         description: "Applicable anywhere in Latte Books",
@@ -40,6 +45,26 @@ pub const GROUPS: [ShortcutGroup; 6] = [
             // Latte's own.
             s(&[PMOD, ","], "Open Settings"),
             s(&["F1"], "Open Documentation"),
+            s(&[ALT, "G"], "Go to any page, list or report"),
+            s(&["F3"], "Change the company file"),
+            s(&["F11"], "Open Settings"),
+            s(&[ESC], "Go back to the previous page"),
+        ],
+    },
+    ShortcutGroup {
+        label: "New Entries",
+        description: "Applicable anywhere in Latte Books, except while an unsaved entry is open",
+        shortcuts: &[
+            s(&["F4"], "New Contra Entry"),
+            s(&["F5"], "New Payment (Pay)"),
+            s(&["F6"], "New Payment (Receive)"),
+            s(&["F7"], "New Journal Entry"),
+            s(&["F8"], "New Sales Invoice"),
+            s(&["F9"], "New Purchase Invoice"),
+            s(&[ALT, "F5"], "New Debit Note (Journal Entry)"),
+            s(&[ALT, "F6"], "New Credit Note (Journal Entry)"),
+            s(&[ALT, "F8"], "New Shipment, when inventory is on"),
+            s(&[ALT, "F9"], "New Purchase Receipt, when inventory is on"),
         ],
     },
     ShortcutGroup {
@@ -62,6 +87,37 @@ pub const GROUPS: [ShortcutGroup; 6] = [
                 &[PMOD, "L"],
                 "Toggle Linked Entries widget, not available in Quick Edit view.",
             ),
+            // Latte's own.
+            s(
+                &[ENTER],
+                "Go to the next field. Past the last field, save the entry.",
+            ),
+            s(&[SHIFT, ENTER], "Go to the previous field"),
+            s(
+                &[CTRL, "A"],
+                "Save or Submit an entry, as Ctrl+S does (Control on a Mac)",
+            ),
+            s(
+                &[PMOD, ENTER],
+                "Leave a long text field for the next field, or open the row's form in a table",
+            ),
+            s(&[PMOD, "D"], "Remove the table row being edited"),
+            s(
+                &[ALT, "C"],
+                "Create a new entry from the text typed in a link field",
+            ),
+            s(&["F2"], "Go to the date"),
+            s(
+                &[PAGE_UP, PAGE_DOWN],
+                "Open the entry made before or after this one",
+            ),
+            s(&[ALT, "2"], "Duplicate the entry"),
+            s(&[ALT, "X"], "Cancel the entry"),
+            s(&[ALT, "D"], "Delete the entry"),
+            s(
+                &[ESC],
+                "Leave the entry, asking first if it has unsaved changes",
+            ),
         ],
     },
     ShortcutGroup {
@@ -73,6 +129,25 @@ pub const GROUPS: [ShortcutGroup; 6] = [
                 "Create a new entry of the same type as the List View",
             ),
             s(&[PMOD, "E"], "Open the Export Wizard modal"),
+            // Latte's own.
+            s(&[UP, DOWN], "Move through the rows"),
+            s(&[ENTER], "Open the highlighted entry"),
+            s(&[PAGE_UP, PAGE_DOWN], "Go to the previous or next page"),
+            s(&[PMOD, "F"], "Open the filters"),
+        ],
+    },
+    ShortcutGroup {
+        label: "Report",
+        description: "Applicable when a report is open",
+        shortcuts: &[
+            s(&[UP, DOWN], "Move through the rows"),
+            s(
+                &[ENTER],
+                "Open the entry of a ledger row, or fold and unfold a group",
+            ),
+            s(&[PAGE_UP, PAGE_DOWN], "Go to the previous or next page"),
+            s(&[PMOD, "F"], "Go to the filters"),
+            s(&[PMOD, "P"], "Open Print View"),
         ],
     },
     ShortcutGroup {
@@ -139,6 +214,12 @@ pub fn key_label(key: &'static str, mac: bool) -> &'static str {
         (DELETE, true) => "delete",
         (ESC, true) => "esc",
         (ENTER, true) => "return",
+        (UP, _) => "↑",
+        (DOWN, _) => "↓",
+        (PAGE_UP, true) => "page up",
+        (PAGE_DOWN, true) => "page down",
+        (PAGE_UP, false) => "PgUp",
+        (PAGE_DOWN, false) => "PgDn",
         (ALT, false) => "Alt",
         (CTRL | PMOD, false) => "Ctrl",
         (SHIFT, false) => "⇧",
@@ -149,9 +230,137 @@ pub fn key_label(key: &'static str, mac: bool) -> &'static str {
     }
 }
 
+/// A function key that starts a new entry from anywhere in the app.
+pub struct NewEntryKey {
+    /// GPUI's name of the key, as `f8`.
+    pub key: &'static str,
+    /// With Alt held.
+    pub alt: bool,
+    pub schema: &'static str,
+    /// What the new entry starts with, such as a journal entry's type.
+    pub values: &'static [(&'static str, &'static str)],
+    /// Only with inventory on.
+    pub inventory: bool,
+    /// What the Shortcuts window says it does.
+    pub description: &'static str,
+}
+
+const fn new_entry(
+    key: &'static str,
+    alt: bool,
+    schema: &'static str,
+    values: &'static [(&'static str, &'static str)],
+    inventory: bool,
+    description: &'static str,
+) -> NewEntryKey {
+    NewEntryKey {
+        key,
+        alt,
+        schema,
+        values,
+        inventory,
+        description,
+    }
+}
+
+/// The new-entry keys: F4 to F9 for the everyday entries, as accountants know them, and
+/// Alt with some of them for the less common ones.
+pub const NEW_ENTRY_KEYS: [NewEntryKey; 10] = [
+    new_entry(
+        "f4",
+        false,
+        "JournalEntry",
+        &[("entryType", "Contra Entry")],
+        false,
+        "New Contra Entry",
+    ),
+    new_entry(
+        "f5",
+        false,
+        "Payment",
+        &[("paymentType", "Pay")],
+        false,
+        "New Payment (Pay)",
+    ),
+    new_entry(
+        "f6",
+        false,
+        "Payment",
+        &[("paymentType", "Receive")],
+        false,
+        "New Payment (Receive)",
+    ),
+    new_entry(
+        "f7",
+        false,
+        "JournalEntry",
+        &[("entryType", "Journal Entry")],
+        false,
+        "New Journal Entry",
+    ),
+    new_entry("f8", false, "SalesInvoice", &[], false, "New Sales Invoice"),
+    new_entry(
+        "f9",
+        false,
+        "PurchaseInvoice",
+        &[],
+        false,
+        "New Purchase Invoice",
+    ),
+    new_entry(
+        "f5",
+        true,
+        "JournalEntry",
+        &[("entryType", "Debit Note")],
+        false,
+        "New Debit Note (Journal Entry)",
+    ),
+    new_entry(
+        "f6",
+        true,
+        "JournalEntry",
+        &[("entryType", "Credit Note")],
+        false,
+        "New Credit Note (Journal Entry)",
+    ),
+    new_entry("f8", true, "Shipment", &[], true, "New Shipment"),
+    new_entry(
+        "f9",
+        true,
+        "PurchaseReceipt",
+        &[],
+        true,
+        "New Purchase Receipt",
+    ),
+];
+
+/// The new entry a key starts, if any: `inventory` says whether inventory is on.
+pub fn new_entry_key(key: &str, alt: bool, inventory: bool) -> Option<&'static NewEntryKey> {
+    NEW_ENTRY_KEYS
+        .iter()
+        .find(|k| k.key == key && k.alt == alt && (inventory || !k.inventory))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn function_keys_start_the_everyday_entries() {
+        let f8 = new_entry_key("f8", false, false).unwrap();
+        assert_eq!(f8.schema, "SalesInvoice");
+        let f6 = new_entry_key("f6", false, false).unwrap();
+        assert_eq!(
+            (f6.schema, f6.values),
+            ("Payment", &[("paymentType", "Receive")][..])
+        );
+        let f4 = new_entry_key("f4", false, false).unwrap();
+        assert_eq!(f4.values, &[("entryType", "Contra Entry")]);
+        // Shipments only with inventory on.
+        assert!(new_entry_key("f8", true, false).is_none());
+        assert_eq!(new_entry_key("f8", true, true).unwrap().schema, "Shipment");
+        assert!(new_entry_key("f1", false, true).is_none());
+    }
 
     #[test]
     fn keys_are_named_for_the_platform() {
@@ -169,14 +378,28 @@ mod tests {
             labels,
             [
                 "Global",
+                "New Entries",
                 "Entry",
                 "List View",
+                "Report",
                 "Quick Search",
                 "Template Builder",
                 "Point of Sale"
             ]
         );
-        assert_eq!(GROUPS[3].shortcuts.len(), 6);
-        assert_eq!(GROUPS[5].shortcuts.len(), 10);
+        assert_eq!(GROUPS[5].shortcuts.len(), 6);
+        assert_eq!(GROUPS[7].shortcuts.len(), 10);
+    }
+
+    #[test]
+    fn the_window_lists_every_new_entry_key() {
+        let listed = &GROUPS[1].shortcuts;
+        assert_eq!(listed.len(), NEW_ENTRY_KEYS.len());
+        for (shown, key) in listed.iter().zip(NEW_ENTRY_KEYS.iter()) {
+            let name = key.key.to_uppercase();
+            let keys: &[&str] = if key.alt { &[ALT, &name] } else { &[&name] };
+            assert_eq!(shown.keys, keys);
+            assert!(shown.description.starts_with(key.description));
+        }
     }
 }

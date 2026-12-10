@@ -34,8 +34,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::i18n::t;
+use latte_core::models::helpers::single_is_truthy;
 use latte_core::views::search::SearchTarget;
+use latte_core::views::shortcuts::{self, NewEntryKey};
 use latte_core::views::sidebar::{self, Route, SidebarGroup};
+use latte_db::DocValue;
 
 use crate::assistants_page::AssistantsPage;
 use crate::coa::ChartOfAccounts;
@@ -323,7 +326,8 @@ impl Desk {
                 Route::Report(name) => match ReportPage::build(&session, &name) {
                     Some(report) => {
                         let page = cx.new(|cx| ReportPage::new(session, report, &[], window, cx));
-                        self.watch(page, window, cx);
+                        self.watch(page.clone(), window, cx);
+                        self.page_focus = Some(page.focus_handle(cx));
                         Ok(())
                     }
                     None => {
@@ -339,7 +343,8 @@ impl Desk {
                     Some(report) => {
                         let page =
                             cx.new(|cx| ReportPage::new(session, report, &filters, window, cx));
-                        self.watch(page, window, cx);
+                        self.watch(page.clone(), window, cx);
+                        self.page_focus = Some(page.focus_handle(cx));
                         Ok(())
                     }
                     None => {
@@ -714,6 +719,23 @@ impl Desk {
     }
 
     /// Opens the search window, with the index made afresh.
+    /// A new entry of a new-entry key's type, with the values it starts with.
+    fn new_entry(&mut self, entry: &NewEntryKey, window: &mut Window, cx: &mut Context<Self>) {
+        let values: latte_db::DocValueMap = entry
+            .values
+            .iter()
+            .map(|(field, value)| ((*field).to_owned(), DocValue::Text((*value).to_owned())))
+            .collect();
+        let doc = self.session.borrow().fyo.get_new_doc(entry.schema, values);
+        match doc {
+            Ok(doc) => self.open(Nav::Doc(doc), true, window, cx),
+            Err(e) => {
+                self.error = Some(e.to_string());
+                cx.notify();
+            }
+        }
+    }
+
     pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let bar = cx.new(|cx| SearchBar::new(&self.session, window, cx));
         let subscription =
@@ -786,6 +808,35 @@ impl Render for Desk {
                     this.open(Nav::Route(Route::Settings { tab: None }), true, window, cx);
                 } else if k.key == "f1" {
                     this.open_docs(cx);
+                } else if k.key == "g" && k.modifiers.alt && !pmod && !open_modal {
+                    // Alt+G (Go To) opens Quick Search too.
+                    this.open_search(window, cx);
+                } else if k.key == "f3" && !k.modifiers.modified() && !open_modal {
+                    // F3: another company.
+                    cx.emit(ChangeFile);
+                } else if k.key == "f11" && !k.modifiers.modified() && !open_modal {
+                    // F11: the company's settings, as Ctrl+, opens them.
+                    this.open(Nav::Route(Route::Settings { tab: None }), true, window, cx);
+                } else if k.key == "escape"
+                    && !k.modifiers.modified()
+                    && !typing(window)
+                    && !open_modal
+                {
+                    // Esc goes back a page, where the page has nothing of its own to close.
+                    this.back(window, cx);
+                } else if let Some(entry) = (!pmod && !k.modifiers.shift && !open_modal)
+                    .then(|| {
+                        let inventory = single_is_truthy(
+                            &this.session.borrow().fyo,
+                            "AccountingSettings",
+                            "enableInventory",
+                        );
+                        shortcuts::new_entry_key(&k.key, k.modifiers.alt, inventory)
+                    })
+                    .flatten()
+                {
+                    // F4 to F9: a new entry, from anywhere.
+                    this.new_entry(entry, window, cx);
                 } else {
                     return;
                 }
