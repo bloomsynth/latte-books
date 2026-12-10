@@ -129,7 +129,10 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(&[ALT, "2"], "Duplicate the entry"),
             s(&[ALT, "X"], "Cancel the entry"),
-            s(&[ALT, "D"], "Delete the entry"),
+            s(
+                &[ALT, "D"],
+                "Delete the entry, or discard a new one not yet saved",
+            ),
             s(
                 &[ESC],
                 "Leave the entry, asking first if it has unsaved changes",

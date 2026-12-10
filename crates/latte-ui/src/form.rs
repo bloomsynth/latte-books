@@ -2627,20 +2627,30 @@ impl FormPage {
             cx.notify();
         } else {
             let toast = Toast::new(
-                form_view::cannot_cancel_message(&self.doc),
+                form_view::cannot_cancel_shortcut_message(&self.doc),
                 DialogKind::Warning,
             );
             self.toast(toast.short(), window, cx);
         }
     }
 
+    /// Alt+D deletes a saved entry that can go, asking first. A new entry, never saved,
+    /// is discarded instead, as Esc does: asked about if something was typed in it.
     fn delete_shortcut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let doc = &self.doc;
-        if doc.inserted() && doc.can_delete() && !doc.schema().is_single {
+        if doc.schema().is_single {
+            return;
+        }
+        if !doc.inserted() {
+            self.ask_leave(window, cx);
+        } else if doc.can_delete() {
             self.pending = Some(Pending::Delete);
             cx.notify();
         } else {
-            let toast = Toast::new(form_view::cannot_cancel_message(doc), DialogKind::Warning);
+            let toast = Toast::new(
+                form_view::cannot_delete_shortcut_message(doc),
+                DialogKind::Warning,
+            );
             self.toast(toast.short(), window, cx);
         }
     }
