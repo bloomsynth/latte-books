@@ -28,6 +28,8 @@ The 0.1.0-beta.4 section is the example to follow.
   Alt+F6 make debit and credit notes.
 - **Keyboard lists and reports.** Up and Down move through the rows, Enter opens one,
   PageUp and PageDown change the page and Ctrl+F opens the filters.
+- **Keyboard dialogs.** In a dialog such as "Discard changes?", Left and Right (or Tab)
+  move between the buttons and Enter presses the outlined one; Y and N press Yes and No.
 - **Working period.** Alt+F2 sets the dates every report opens with, until the
   company is closed.
 - **Repeat the last narration.** Ctrl+R in a text field, such as a journal entry's

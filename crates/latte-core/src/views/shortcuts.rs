@@ -11,6 +11,8 @@ pub const ESC: &str = "esc";
 pub const ENTER: &str = "enter";
 pub const UP: &str = "up";
 pub const DOWN: &str = "down";
+pub const LEFT: &str = "left";
+pub const RIGHT: &str = "right";
 pub const PAGE_UP: &str = "pageup";
 pub const PAGE_DOWN: &str = "pagedown";
 
@@ -54,6 +56,11 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             s(&["F3"], "Change the company file"),
             s(&["F11"], "Open Settings"),
             s(&[ESC], "Go back to the previous page"),
+            s(
+                &[LEFT, RIGHT],
+                "In a dialog, move between the buttons; Enter presses the outlined one, and \
+                 a button's first letter presses it, as Y for Yes and N for No",
+            ),
         ],
     },
     ShortcutGroup {
@@ -226,6 +233,8 @@ pub fn key_label(key: &'static str, mac: bool) -> &'static str {
         (ENTER, true) => "return",
         (UP, _) => "↑",
         (DOWN, _) => "↓",
+        (LEFT, _) => "←",
+        (RIGHT, _) => "→",
         (PAGE_UP, true) => "page up",
         (PAGE_DOWN, true) => "page down",
         (PAGE_UP, false) => "PgUp",

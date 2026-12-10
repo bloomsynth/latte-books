@@ -565,8 +565,10 @@ fn shadow_2xl() -> Vec<BoxShadow> {
 }
 
 /// `Dialog.vue`: a 384px card over a dimmed window, its title and icon on top, the
-/// detail below, and the buttons at the end. It takes the keyboard: Esc presses the
-/// escape button and Enter the primary one.
+/// detail below, and the buttons at the end. It takes the keyboard: Left and Right (or
+/// Tab and Shift+Tab) move the outline between the buttons, Enter presses the outlined
+/// one (the primary one when the dialog opens), a button's first letter presses it, as
+/// Y for Yes and N for No, and Esc presses the escape button.
 pub fn dialog(
     title: impl Into<SharedString>,
     detail: Option<SharedString>,
@@ -610,7 +612,15 @@ impl RenderOnce for DialogCard {
             .read(cx)
             .clone();
         let escape = escape_index(&self.buttons);
+        let count = self.buttons.len();
         let enter = enter_index(&self.buttons);
+        let selected = window.use_keyed_state("dialog-selected", cx, |_, _| enter);
+        let current = *selected.read(cx);
+        let letters: Vec<Option<char>> = self
+            .buttons
+            .iter()
+            .map(|b| b.label.chars().next().map(|c| c.to_ascii_lowercase()))
+            .collect();
         let mut handlers: Vec<Rc<ClickHandler>> = Vec::new();
         let mut buttons = Vec::new();
         for (i, b) in self.buttons.into_iter().enumerate() {
@@ -620,19 +630,70 @@ impl RenderOnce for DialogCard {
                 .label(b.label)
                 .min_w(px(80.))
                 .on_click(move |e, window, cx| handler(e, window, cx));
-            buttons.push(if b.primary { button.primary() } else { button });
+            let button = if b.primary { button.primary() } else { button };
+            // The outline Enter presses, a ring 2px off the button.
+            buttons.push(
+                div()
+                    .p(px(2.))
+                    .rounded(books::radius_lg())
+                    .border_1()
+                    .border_color(if current == Some(i) {
+                        gray(500)
+                    } else {
+                        transparent_black()
+                    })
+                    .child(button),
+            );
         }
         div()
             .id("dialog-backdrop")
             .occlude()
             .track_focus(&focus)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let pressed = match event.keystroke.key.as_str() {
-                    "escape" => escape,
-                    "enter" => enter,
-                    _ => return,
+                let k = &event.keystroke;
+                let m = &k.modifiers;
+                if m.control || m.alt || m.platform {
+                    return;
+                }
+                let current = *selected.read(cx);
+                let step = |forward: bool| {
+                    (count > 0).then(|| match current {
+                        Some(i) if forward => (i + 1) % count,
+                        Some(i) => (i + count - 1) % count,
+                        None => 0,
+                    })
                 };
-                cx.stop_propagation();
+                let moved = match k.key.as_str() {
+                    "right" | "down" => step(true),
+                    "left" | "up" => step(false),
+                    "tab" => step(!m.shift),
+                    _ => None,
+                };
+                if let Some(next) = moved {
+                    cx.stop_propagation();
+                    selected.update(cx, |s, cx| {
+                        *s = Some(next);
+                        cx.notify();
+                    });
+                    return;
+                }
+                let letter = k.key.chars().next().filter(|_| k.key.chars().count() == 1);
+                let pressed = match k.key.as_str() {
+                    "escape" => escape,
+                    "enter" => current,
+                    _ => letter.and_then(|c| {
+                        let mut hits = letters
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, l)| **l == Some(c.to_ascii_lowercase()));
+                        let first = hits.next().map(|(i, _)| i);
+                        // Only a letter one button starts with.
+                        first.filter(|_| hits.next().is_none())
+                    }),
+                };
+                if matches!(k.key.as_str(), "escape" | "enter") || pressed.is_some() {
+                    cx.stop_propagation();
+                }
                 if let Some(handler) = pressed.and_then(|i| handlers.get(i)) {
                     handler(&ClickEvent::default(), window, cx);
                 }
