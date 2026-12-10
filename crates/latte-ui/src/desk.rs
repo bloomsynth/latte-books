@@ -431,10 +431,15 @@ impl Desk {
                     self.forward.clear();
                 }
                 match &route {
-                    Route::Form { .. }
-                    | Route::Print { .. }
-                    | Route::TemplateBuilder { .. }
-                    | Route::ReportPrint(_) => {}
+                    // `isItemActive`'s `schemaNameMatch`: an entry lights its type's list,
+                    // whichever page it was opened from (a function key, Quick Search).
+                    Route::Form { schema, .. } => {
+                        if let Some(list) = self.list_item_of(schema) {
+                            self.highlight = list;
+                        }
+                    }
+                    Route::Print { .. } | Route::TemplateBuilder { .. } | Route::ReportPrint(_) => {
+                    }
                     Route::Settings { .. } => self.highlight = Route::Settings { tab: None },
                     Route::FilteredReport { name, .. } => {
                         self.highlight = Route::Report(name.clone())
@@ -460,6 +465,19 @@ impl Desk {
             self.forward.push(self.route.clone());
             self.open(Nav::Route(route), false, window, cx);
         }
+    }
+
+    /// The sidebar entry listing `schema`: the one lit already if it does, else the first.
+    fn list_item_of(&self, schema: &str) -> Option<Route> {
+        let lists = |route: &Route| matches!(route, Route::List { schema: s, .. } if s == schema);
+        if lists(&self.highlight) {
+            return Some(self.highlight.clone());
+        }
+        self.groups
+            .iter()
+            .flat_map(|g| std::iter::once(&g.route).chain(g.items.iter().map(|i| &i.route)))
+            .find(|route| lists(route))
+            .cloned()
     }
 
     /// Whether a sidebar entry is the page shown, as `isItemActive` decides.
