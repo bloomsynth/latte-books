@@ -133,6 +133,7 @@ pub fn route_feature(route: &Route) -> String {
         Route::ReportPrint(name) => format!("report_print:{name}"),
         Route::TemplateBuilder { .. } => "template_builder".to_owned(),
         Route::AiAssistants => "ai_assistants".to_owned(),
+        Route::Shortcuts => "shortcuts".to_owned(),
     }
 }
 
@@ -289,6 +290,7 @@ mod tests {
             Route::ReportPrint("ProfitAndLoss".to_owned()),
             Route::TemplateBuilder { name: None },
             Route::AiAssistants,
+            Route::Shortcuts,
         ];
         for route in routes {
             let feature = route_feature(&route);

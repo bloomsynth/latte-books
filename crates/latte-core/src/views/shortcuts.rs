@@ -1,5 +1,7 @@
-//! The keyboard shortcuts the Shortcuts window lists: `src/components/ShortcutsHelper.vue`
+//! The keyboard shortcuts the Keyboard Shortcuts page lists: `src/components/ShortcutsHelper.vue`
 //! and `getShortcutKeyMap` of `src/utils/ui.ts` @ v0.36.0.
+//!
+//! docs/KEYBOARD.md is the guide to them for people: change it with these.
 
 /// `ShortcutKey`: a key named the same on every platform, shown as the platform names it.
 pub const PMOD: &str = "pmod";
@@ -47,7 +49,7 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             // Latte's own.
             s(&[PMOD, ","], "Open Settings"),
             s(&["F1"], "Open Documentation"),
-            s(&[PMOD, "/"], "Open or close this Shortcuts window"),
+            s(&[PMOD, "/"], "Show or hide the keyboard shortcuts"),
             s(&[ALT, "G"], "Go to any page, list or report"),
             s(
                 &[ALT, "S"],
@@ -229,6 +231,91 @@ pub const GROUPS: [ShortcutGroup; 8] = [
     },
 ];
 
+/// The full guide to working from the keyboard, which F1 opens on the Keyboard Shortcuts page.
+pub const GUIDE_URL: &str = "https://github.com/bloomsynth/latte-books/blob/main/docs/KEYBOARD.md";
+
+/// Latte's own: the keys to learn first, shown at the top of the Keyboard Shortcuts page.
+pub struct Essential {
+    pub keys: &'static [&'static str],
+    pub title: &'static str,
+    pub text: &'static str,
+}
+
+const fn e(keys: &'static [&'static str], title: &'static str, text: &'static str) -> Essential {
+    Essential { keys, title, text }
+}
+
+pub const ESSENTIALS: [Essential; 8] = [
+    e(
+        &[ENTER],
+        "Next field",
+        "Shift+Enter goes back. Past the last field, Enter saves.",
+    ),
+    e(
+        &[PMOD, "S"],
+        "Save",
+        "Saves the entry, or submits a saved one.",
+    ),
+    e(
+        &["F8"],
+        "New invoice",
+        "F4 to F9 start the everyday entries. Save the one open first.",
+    ),
+    e(
+        &[ALT, "G"],
+        "Go anywhere",
+        "Type the name of a list, report or entry, and Enter.",
+    ),
+    e(
+        &[ALT, "S"],
+        "Sidebar",
+        "The arrows move through it and Enter opens a page.",
+    ),
+    e(
+        &[PAGE_UP, PAGE_DOWN],
+        "Newer or older entry",
+        "Step through entries without going back to the list.",
+    ),
+    e(
+        &[ESC],
+        "Back",
+        "Leaves the page, asking first about unsaved changes.",
+    ),
+    e(&[PMOD, "/"], "Shortcuts", "Shows this list, from anywhere."),
+];
+
+/// A shortcut's keys as the platform names them, joined as they are pressed: `Ctrl+S`.
+pub fn keys_text(keys: &[&'static str], mac: bool) -> String {
+    let labels: Vec<&str> = keys.iter().map(|k| key_label(k, mac)).collect();
+    if mac {
+        labels.concat()
+    } else {
+        labels.join("+")
+    }
+}
+
+/// Whether a shortcut is one a search finds: every word of it is in the shortcut's
+/// description, its group's name or its keys (`ctrl+s`, `f8`).
+pub fn matches(group: &ShortcutGroup, shortcut: &Shortcut, query: &str, mac: bool) -> bool {
+    let haystack = format!(
+        "{} {} {} {}",
+        shortcut.description,
+        group.label,
+        keys_text(shortcut.keys, mac),
+        shortcut
+            .keys
+            .iter()
+            .map(|k| if *k == PMOD { CTRL } else { k })
+            .collect::<Vec<_>>()
+            .join("+"),
+    )
+    .to_lowercase();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| haystack.contains(word))
+}
+
 /// `getShortcutKeyMap`: how a platform names a key; other keys are shown as they are.
 pub fn key_label(key: &'static str, mac: bool) -> &'static str {
     match (key, mac) {
@@ -268,7 +355,7 @@ pub struct NewEntryKey {
     pub values: &'static [(&'static str, &'static str)],
     /// Only with inventory on.
     pub inventory: bool,
-    /// What the Shortcuts window says it does.
+    /// What the Keyboard Shortcuts page says it does.
     pub description: &'static str,
 }
 
@@ -371,6 +458,36 @@ pub fn new_entry_key(key: &str, alt: bool, inventory: bool) -> Option<&'static N
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_finds_shortcuts_by_words_and_keys() {
+        let find = |query: &str| -> Vec<&str> {
+            GROUPS
+                .iter()
+                .flat_map(|g| g.shortcuts.iter().map(move |s| (g, s)))
+                .filter(|(g, s)| matches(g, s, query, false))
+                .map(|(_, s)| s.description)
+                .collect()
+        };
+        assert_eq!(find("new sales invoice"), ["New Sales Invoice"]);
+        assert_eq!(find("sales invoice").len(), 2);
+        assert!(
+            find("CTRL+S")
+                .iter()
+                .any(|d| d.starts_with("Save or Submit"))
+        );
+        assert_eq!(
+            find("f8"),
+            ["New Sales Invoice", "New Shipment, when inventory is on"]
+        );
+        assert!(find("nothing like this").is_empty());
+        assert!(find("shift+h").contains(&"Toggle sidebar"));
+        // Every shortcut with no words.
+        let all: usize = GROUPS.iter().map(|g| g.shortcuts.len()).sum();
+        assert_eq!(find("  ").len(), all);
+        assert_eq!(keys_text(&[PMOD, SHIFT, "S"], false), "Ctrl+⇧+S");
+        assert_eq!(keys_text(&[PMOD, "S"], true), "⌘S");
+    }
 
     #[test]
     fn function_keys_start_the_everyday_entries() {

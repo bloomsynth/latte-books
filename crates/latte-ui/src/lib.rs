@@ -59,6 +59,8 @@ pub enum Nav {
     /// The company opened again, then the route: a saved Customize Form changes the
     /// schemas, which are built when a file is opened.
     Reopen(Route),
+    /// Back to the page before, as the header's Back.
+    Back,
 }
 
 /// A screen's request to go somewhere.

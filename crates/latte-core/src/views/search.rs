@@ -877,6 +877,8 @@ fn setup_list() -> Vec<SearchItem> {
         page("Chart of Accounts", Route::ChartOfAccounts),
         page("Import Wizard", Route::ImportWizard),
         page("Settings", Route::Settings { tab: None }),
+        // Latte's own.
+        page("Keyboard Shortcuts", Route::Shortcuts),
     ]
 }
 
@@ -929,7 +931,7 @@ mod tests {
         assert!(!items.is_empty());
         assert!(items.iter().all(|i| i.group != SearchGroup::Docs));
         assert_eq!(items[0].group, SearchGroup::List);
-        assert_eq!(items.last().unwrap().label, "Settings");
+        assert_eq!(items.last().unwrap().label, "Keyboard Shortcuts");
         // No inventory and no GSTIN: neither stock nor GST reports.
         let reports: Vec<&str> = items
             .iter()
@@ -966,6 +968,8 @@ mod tests {
         let items = searcher.search("Import");
         assert_eq!(items[0].label, "Import Wizard");
         assert_eq!(items[0].target, SearchTarget::Route(Route::ImportWizard));
+        let items = searcher.search("shortcuts");
+        assert_eq!(items[0].target, SearchTarget::Route(Route::Shortcuts));
 
         let items = searcher.search("Customers");
         assert_eq!(items[0].label, "Customers");

@@ -113,6 +113,8 @@ Save the captures in `docs/images/raw`:
 | `theme-retro.png` | Retro | Sales Invoices, with the pointer on the third row |
 | `theme-geek.png` | Geek | Dashboard |
 | `theme-ledger.png` | Ledger | Profit and Loss |
+| `keyboard-shortcuts.png` | Default | Keyboard Shortcuts, opened from Quick Search, with the pointer off the sidebar |
+| `keyboard-entry.png` | Retro | A new sales invoice made from the keyboard: F8, a customer, then two item rows (Ethiopia Yirgacheffe × 12, Cold Brew Concentrate × 6) with Enter between fields |
 
 Make `themes.png` from the dashboard in each of the four themes with
 `python docs/images/themes.py default.png retro.png geek.png ledger.png`, then frame them
