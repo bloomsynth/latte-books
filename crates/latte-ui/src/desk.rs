@@ -58,6 +58,7 @@ use crate::settings::SettingsPage;
 use crate::shortcuts::ShortcutsHelper;
 use crate::template_builder::TemplateBuilder;
 use crate::widgets::{error_message, modal};
+use crate::working_period::{PeriodEvent, WorkingPeriodDialog};
 use crate::{Nav, Navigate};
 
 /// Whether a text field has the keyboard, so a plain key is typing.
@@ -84,6 +85,8 @@ pub struct Desk {
     search: Option<(Entity<SearchBar>, Subscription)>,
     /// The Shortcuts window, while open (`ShortcutsHelper.vue`).
     shortcuts: Option<Entity<ShortcutsHelper>>,
+    /// The working period's dialog (Alt+F2), while open.
+    period: Option<(Entity<WorkingPeriodDialog>, Subscription)>,
     focus: FocusHandle,
     /// Where the keyboard goes for the page's own shortcuts, for the pages with some.
     page_focus: Option<FocusHandle>,
@@ -121,6 +124,7 @@ impl Desk {
             sidebar_hidden: false,
             search: None,
             shortcuts: None,
+            period: None,
             focus: cx.focus_handle(),
             page_focus: None,
             page: cx.new(|_| Placeholder::new("", "")).into(),
@@ -766,6 +770,28 @@ impl Desk {
         cx.notify();
     }
 
+    /// Alt+F2: the working period's dialog. Set, a report open now starts again with it.
+    fn open_period(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dialog = cx.new(|cx| WorkingPeriodDialog::new(self.session.clone(), window, cx));
+        let subscription = cx.subscribe_in(
+            &dialog,
+            window,
+            |this, _, event: &PeriodEvent, window, cx| {
+                if let PeriodEvent::Set(period) = event {
+                    this.session.borrow_mut().working_period = *period;
+                    if matches!(this.route, Route::Report(_) | Route::FilteredReport { .. }) {
+                        this.open(Nav::Route(this.route.clone()), false, window, cx);
+                    }
+                }
+                this.period = None;
+                this.restore_focus(window, cx);
+                cx.notify();
+            },
+        );
+        self.period = Some((dialog, subscription));
+        cx.notify();
+    }
+
     pub fn go_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(route) = self.forward.pop() {
             self.history.push(self.route.clone());
@@ -792,7 +818,8 @@ impl Render for Desk {
                 let k = &event.keystroke;
                 let pmod = k.modifiers.control || k.modifiers.platform;
                 let plain_shift = k.modifiers.shift && !pmod && !k.modifiers.alt;
-                let open_modal = this.search.is_some() || this.shortcuts.is_some();
+                let open_modal =
+                    this.search.is_some() || this.shortcuts.is_some() || this.period.is_some();
                 if k.key == "k" && pmod && !open_modal {
                     // `SearchBar.vue`: Ctrl+K, ⌘K on a Mac.
                     this.open_search(window, cx);
@@ -819,6 +846,9 @@ impl Render for Desk {
                 } else if k.key == "g" && k.modifiers.alt && !pmod && !open_modal {
                     // Alt+G (Go To) opens Quick Search too.
                     this.open_search(window, cx);
+                } else if k.key == "f2" && k.modifiers.alt && !pmod && !open_modal {
+                    // Alt+F2: the working period reports open with.
+                    this.open_period(window, cx);
                 } else if k.key == "f3" && !k.modifiers.modified() && !open_modal {
                     // F3: another company.
                     cx.emit(ChangeFile);
@@ -866,6 +896,17 @@ impl Render for Desk {
                     helper.clone(),
                     cx.listener(|this, _, window, cx| {
                         this.shortcuts = None;
+                        this.restore_focus(window, cx);
+                        cx.notify();
+                    }),
+                    window,
+                )
+            }))
+            .children(self.period.as_ref().map(|(dialog, _)| {
+                modal(
+                    dialog.clone(),
+                    cx.listener(|this, _, window, cx| {
+                        this.period = None;
                         this.restore_focus(window, cx);
                         cx.notify();
                     }),

@@ -327,6 +327,36 @@ pub(crate) fn csv_item(item: &str) -> String {
     }
 }
 
+/// The working period (Alt+F2): the first and last day that every report opened
+/// afterwards starts with, where it has From Date and To Date filters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkingPeriod {
+    pub from: Date,
+    pub to: Date,
+}
+
+/// Sets the working period's dates on a report's date filters, except those in `keep`,
+/// which the report was opened with. A report based on the fiscal year, and one with no
+/// date filters, is left as it is.
+pub fn apply_working_period(
+    report: &mut dyn Report,
+    fyo: &Fyo,
+    period: WorkingPeriod,
+    keep: &[&str],
+) {
+    for filter in report.filters(fyo) {
+        if !matches!(filter.kind, FilterKind::Date) || keep.contains(&filter.fieldname.as_str()) {
+            continue;
+        }
+        let date = match filter.fieldname.as_str() {
+            "fromDate" => period.from,
+            "toDate" => period.to,
+            _ => continue,
+        };
+        report.set(&filter.fieldname, FilterValue::Date(date));
+    }
+}
+
 /// A report by its `reportName`, with its default filters.
 pub fn get_report(report_name: &str) -> Option<Box<dyn Report>> {
     Some(match report_name {

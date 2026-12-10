@@ -47,6 +47,10 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             s(&["F1"], "Open Documentation"),
             s(&[PMOD, "/"], "Open or close this Shortcuts window"),
             s(&[ALT, "G"], "Go to any page, list or report"),
+            s(
+                &[ALT, "F2"],
+                "Set the working period: the dates reports open with",
+            ),
             s(&["F3"], "Change the company file"),
             s(&["F11"], "Open Settings"),
             s(&[ESC], "Go back to the previous page"),

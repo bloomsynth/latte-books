@@ -18,6 +18,8 @@ pub struct Session {
     /// The search's filters while it is closed (Books keeps one `Search` while a
     /// company is open).
     pub search_filters: Option<latte_core::views::search::SearchFilters>,
+    /// The working period (Alt+F2) reports open with, while the company is open.
+    pub working_period: Option<latte_core::reports::WorkingPeriod>,
 }
 
 pub type Shared = Rc<RefCell<Session>>;
@@ -45,6 +47,7 @@ impl Session {
             formatter,
             path: path.to_owned(),
             search_filters: None,
+            working_period: None,
         })
     }
 

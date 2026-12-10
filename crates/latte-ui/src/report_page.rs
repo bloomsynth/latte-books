@@ -120,6 +120,14 @@ impl ReportPage {
         for (fieldname, value) in preset {
             report.set(fieldname, FilterValue::Text(value.clone()));
         }
+        // The working period's dates (Alt+F2), where the report wasn't opened with its own.
+        {
+            let s = session.borrow();
+            if let Some(period) = s.working_period {
+                let keep: Vec<&str> = preset.iter().map(|(f, _)| f.as_str()).collect();
+                reports::apply_working_period(report.as_mut(), &s.fyo, period, &keep);
+            }
+        }
         let mut page = Self {
             session,
             report,

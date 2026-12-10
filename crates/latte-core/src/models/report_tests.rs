@@ -9,7 +9,9 @@ use crate::reports::balance_sheet::BalanceSheet;
 use crate::reports::general_ledger::GeneralLedger;
 use crate::reports::profit_and_loss::ProfitAndLoss;
 use crate::reports::trial_balance::TrialBalance;
-use crate::reports::{FilterValue, Report, ReportRow, csv};
+use crate::reports::{
+    FilterValue, Report, ReportRow, WorkingPeriod, apply_working_period, csv, get_report,
+};
 use crate::tests::{map, row, text};
 
 /// The payment test company with a sales invoice for 3 Widgets (₹354 with GST) on
@@ -309,4 +311,45 @@ fn json_exports_map_each_row_by_column_label() {
         .unwrap();
     assert_eq!(debtors["Debit"], "354");
     assert!(exported["timestamp"].as_str().unwrap().ends_with('Z'));
+}
+
+#[test]
+fn the_working_period_sets_the_reports_dates() {
+    let fyo = ledger();
+    let period = WorkingPeriod {
+        from: date(2025, 4, 1),
+        to: date(2025, 4, 5),
+    };
+    let mut ledger_report = get_report("general-ledger").unwrap();
+    apply_working_period(ledger_report.as_mut(), &fyo, period, &[]);
+    let rows = ledger_report
+        .run(&fyo, &Formatter::new(&fyo).unwrap())
+        .unwrap();
+    assert_eq!(
+        ledger_report.get("fromDate"),
+        FilterValue::Date(period.from)
+    );
+    assert_eq!(ledger_report.get("toDate"), FilterValue::Date(period.to));
+    // Only the journal entry of 1 April is in it, not the invoice of the 10th.
+    assert!(
+        rows.iter()
+            .any(|r| r.cells.iter().any(|c| c.value == "Discounts"))
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|r| r.cells.iter().any(|c| c.value == "Debtors"))
+    );
+
+    // A filter the report was opened with is kept.
+    let mut trial = get_report("trial-balance").unwrap();
+    trial.set("toDate", FilterValue::Date(date(2025, 4, 30)));
+    apply_working_period(trial.as_mut(), &fyo, period, &["toDate"]);
+    assert_eq!(trial.get("fromDate"), FilterValue::Date(period.from));
+    assert_eq!(trial.get("toDate"), FilterValue::Date(date(2025, 4, 30)));
+
+    // The Profit and Loss, until a date, ends on the period's last day.
+    let mut profit = get_report("profit-and-loss").unwrap();
+    apply_working_period(profit.as_mut(), &fyo, period, &[]);
+    assert_eq!(profit.get("toDate"), FilterValue::Date(period.to));
 }
