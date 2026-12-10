@@ -101,6 +101,8 @@ pub struct SettingsPage {
     /// with `true`, Dark Mode (Space or Enter turns it on or off). Tab moves between them.
     on_dark_mode: bool,
     focus: FocusHandle,
+    /// Appearance's Tab, caught before the window's root takes it.
+    _tab_key: Subscription,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -123,6 +125,7 @@ impl SettingsPage {
             advanced_open: false,
             on_dark_mode: false,
             focus: cx.focus_handle(),
+            _tab_key: Self::tab_key(cx),
             _subscriptions: Vec::new(),
         };
         let tab = page
@@ -383,14 +386,30 @@ impl SettingsPage {
             })))
     }
 
-    /// Appearance's keys: Tab (or Shift+Tab) moves between the themes and Dark Mode, Left
-    /// and Right pick the theme before or after, Space and Enter turn Dark Mode on or off.
+    /// On Appearance, Tab (or Shift+Tab) moves between the themes and Dark Mode.
+    fn tab_key(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let k = &event.keystroke;
+            let m = &k.modifiers;
+            if k.key != "tab" || m.control || m.alt || m.platform {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                if this.tab == APPEARANCE && this.focus.is_focused(window) {
+                    this.on_dark_mode = !this.on_dark_mode;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            })
+            .ok();
+        })
+    }
+
+    /// Appearance's keys: Left and Right pick the theme before or after, Space and Enter
+    /// turn Dark Mode on or off.
     fn appearance_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match key {
-            "tab" => {
-                self.on_dark_mode = !self.on_dark_mode;
-                cx.notify();
-            }
             "left" | "right" | "up" | "down" if !self.on_dark_mode => {
                 let all = theme::ThemeId::ALL;
                 let at = all

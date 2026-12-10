@@ -553,6 +553,15 @@ fn enter_index(buttons: &[DialogButton]) -> Option<usize> {
         .or((!buttons.is_empty()).then_some(0))
 }
 
+/// The dialog button after (or before) `current`, round the ends.
+fn step_button(current: Option<usize>, count: usize, forward: bool) -> Option<usize> {
+    (count > 0).then(|| match current {
+        Some(i) if forward => (i + 1) % count,
+        Some(i) => (i + count - 1) % count,
+        None => 0,
+    })
+}
+
 /// `shadow-2xl`.
 fn shadow_2xl() -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -616,6 +625,28 @@ impl RenderOnce for DialogCard {
         let enter = enter_index(&self.buttons);
         let selected = window.use_keyed_state("dialog-selected", cx, |_, _| enter);
         let current = *selected.read(cx);
+        // Tab and Shift+Tab move the outline too. The window's root takes Tab as an action
+        // before any key handler, so it is caught first, while the dialog is shown.
+        window.use_keyed_state("dialog-tab", cx, {
+            let (selected, focus) = (selected.clone(), focus.clone());
+            move |_, cx| {
+                cx.intercept_keystrokes(move |event, window, cx| {
+                    let k = &event.keystroke;
+                    let m = &k.modifiers;
+                    if k.key != "tab" || m.control || m.alt || m.platform {
+                        return;
+                    }
+                    if !focus.is_focused(window) {
+                        return;
+                    }
+                    selected.update(cx, |s, cx| {
+                        *s = step_button(*s, count, !m.shift);
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                })
+            }
+        });
         let letters: Vec<Option<char>> = self
             .buttons
             .iter()
@@ -656,17 +687,9 @@ impl RenderOnce for DialogCard {
                     return;
                 }
                 let current = *selected.read(cx);
-                let step = |forward: bool| {
-                    (count > 0).then(|| match current {
-                        Some(i) if forward => (i + 1) % count,
-                        Some(i) => (i + count - 1) % count,
-                        None => 0,
-                    })
-                };
                 let moved = match k.key.as_str() {
-                    "right" | "down" => step(true),
-                    "left" | "up" => step(false),
-                    "tab" => step(!m.shift),
+                    "right" | "down" => step_button(current, count, true),
+                    "left" | "up" => step_button(current, count, false),
                     _ => None,
                 };
                 if let Some(next) = moved {

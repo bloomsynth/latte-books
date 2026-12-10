@@ -113,6 +113,8 @@ pub struct Desk {
     last_change: i64,
     _subscription: Option<Subscription>,
     _focus_lost: Option<Subscription>,
+    /// Tab into and out of the sidebar, caught before the window's root takes it.
+    _tab_key: Subscription,
 }
 
 impl EventEmitter<ChangeFile> for Desk {}
@@ -150,6 +152,7 @@ impl Desk {
             last_change,
             _subscription: None,
             _focus_lost: None,
+            _tab_key: Self::tab_key(cx),
         };
         desk.open(Nav::Route(route), false, window, cx);
         desk.restore_focus(window, cx);
@@ -532,6 +535,36 @@ impl Desk {
         }
     }
 
+    /// Tab on a page with no tab stops of its own, such as the dashboard, goes to the
+    /// sidebar, and Tab in the sidebar goes back to the page. The window's root takes
+    /// Tab as an action before any key handler, so it is caught first.
+    fn tab_key(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let k = &event.keystroke;
+            let m = &k.modifiers;
+            if k.key != "tab" || m.control || m.alt || m.platform {
+                return;
+            }
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let open_modal =
+                    this.search.is_some() || this.shortcuts.is_some() || this.period.is_some();
+                if open_modal || !this.focus.is_focused(window) {
+                    return;
+                }
+                if this.sidebar_cursor.is_some() {
+                    this.sidebar_key("tab", window, cx);
+                } else {
+                    this.toggle_sidebar_keys(window, cx);
+                }
+                cx.stop_propagation();
+            });
+        })
+    }
+
     /// Alt+S: the keyboard goes to the sidebar, on the page shown's row, or leaves it.
     fn toggle_sidebar_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sidebar_cursor.take().is_some() {
@@ -589,7 +622,13 @@ impl Desk {
                 cx.notify();
                 return true;
             }
-            "tab" => return true,
+            // Tab goes on, out of the sidebar, to the page.
+            "tab" => {
+                self.sidebar_cursor = None;
+                self.restore_focus(window, cx);
+                cx.notify();
+                return true;
+            }
             _ => return false,
         };
         if let Some(next) = next {

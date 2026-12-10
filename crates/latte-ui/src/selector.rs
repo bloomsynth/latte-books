@@ -46,6 +46,8 @@ pub struct Selector {
     /// The company F3 left, which Esc opens again.
     pub back: Option<PathBuf>,
     focus: FocusHandle,
+    /// Tab and Shift+Tab move the highlight, caught before the window's root takes them.
+    _tab_key: Subscription,
     error: Option<String>,
     language: Entity<LinkInput>,
     /// `creatingDemo`, with `creationMessage` (untranslated) and `creationPercent`.
@@ -86,6 +88,7 @@ impl Selector {
                 Item::File(0)
             },
             back: None,
+            _tab_key: Self::tab_key(cx),
             focus,
             files,
             error,
@@ -126,6 +129,27 @@ impl Selector {
         cx.notify();
     }
 
+    fn tab_key(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let k = &event.keystroke;
+            let m = &k.modifiers;
+            if k.key != "tab" || m.control || m.alt || m.platform {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                if this.focus.is_focused(window)
+                    && this.creating_demo.is_none()
+                    && this.error.is_none()
+                {
+                    this.move_highlight(!m.shift, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .ok();
+        })
+    }
+
     fn activate(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
         match item {
             Item::New => cx.emit(Selected::New),
@@ -153,7 +177,6 @@ impl Selector {
         }
         match k.key.as_str() {
             "down" | "up" if !m.shift => self.move_highlight(k.key == "down", cx),
-            "tab" => self.move_highlight(!m.shift, cx),
             "enter" if !m.shift => self.activate(self.highlighted, window, cx),
             "escape" => match self.back.clone() {
                 Some(path) => cx.emit(Selected::Open(path)),
