@@ -149,9 +149,137 @@ pub fn key_label(key: &'static str, mac: bool) -> &'static str {
     }
 }
 
+/// A function key that starts a new entry from anywhere in the app.
+pub struct NewEntryKey {
+    /// GPUI's name of the key, as `f8`.
+    pub key: &'static str,
+    /// With Alt held.
+    pub alt: bool,
+    pub schema: &'static str,
+    /// What the new entry starts with, such as a journal entry's type.
+    pub values: &'static [(&'static str, &'static str)],
+    /// Only with inventory on.
+    pub inventory: bool,
+    /// What the Shortcuts window says it does.
+    pub description: &'static str,
+}
+
+const fn new_entry(
+    key: &'static str,
+    alt: bool,
+    schema: &'static str,
+    values: &'static [(&'static str, &'static str)],
+    inventory: bool,
+    description: &'static str,
+) -> NewEntryKey {
+    NewEntryKey {
+        key,
+        alt,
+        schema,
+        values,
+        inventory,
+        description,
+    }
+}
+
+/// The new-entry keys: F4 to F9 for the everyday entries, as accountants know them, and
+/// Alt with some of them for the less common ones.
+pub const NEW_ENTRY_KEYS: [NewEntryKey; 10] = [
+    new_entry(
+        "f4",
+        false,
+        "JournalEntry",
+        &[("entryType", "Contra Entry")],
+        false,
+        "New Contra Entry",
+    ),
+    new_entry(
+        "f5",
+        false,
+        "Payment",
+        &[("paymentType", "Pay")],
+        false,
+        "New Payment (Pay)",
+    ),
+    new_entry(
+        "f6",
+        false,
+        "Payment",
+        &[("paymentType", "Receive")],
+        false,
+        "New Payment (Receive)",
+    ),
+    new_entry(
+        "f7",
+        false,
+        "JournalEntry",
+        &[("entryType", "Journal Entry")],
+        false,
+        "New Journal Entry",
+    ),
+    new_entry("f8", false, "SalesInvoice", &[], false, "New Sales Invoice"),
+    new_entry(
+        "f9",
+        false,
+        "PurchaseInvoice",
+        &[],
+        false,
+        "New Purchase Invoice",
+    ),
+    new_entry(
+        "f5",
+        true,
+        "JournalEntry",
+        &[("entryType", "Debit Note")],
+        false,
+        "New Debit Note (Journal Entry)",
+    ),
+    new_entry(
+        "f6",
+        true,
+        "JournalEntry",
+        &[("entryType", "Credit Note")],
+        false,
+        "New Credit Note (Journal Entry)",
+    ),
+    new_entry("f8", true, "Shipment", &[], true, "New Shipment"),
+    new_entry(
+        "f9",
+        true,
+        "PurchaseReceipt",
+        &[],
+        true,
+        "New Purchase Receipt",
+    ),
+];
+
+/// The new entry a key starts, if any: `inventory` says whether inventory is on.
+pub fn new_entry_key(key: &str, alt: bool, inventory: bool) -> Option<&'static NewEntryKey> {
+    NEW_ENTRY_KEYS
+        .iter()
+        .find(|k| k.key == key && k.alt == alt && (inventory || !k.inventory))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn function_keys_start_the_everyday_entries() {
+        let f8 = new_entry_key("f8", false, false).unwrap();
+        assert_eq!(f8.schema, "SalesInvoice");
+        let f6 = new_entry_key("f6", false, false).unwrap();
+        assert_eq!(
+            (f6.schema, f6.values),
+            ("Payment", &[("paymentType", "Receive")][..])
+        );
+        let f4 = new_entry_key("f4", false, false).unwrap();
+        assert_eq!(f4.values, &[("entryType", "Contra Entry")]);
+        // Shipments only with inventory on.
+        assert!(new_entry_key("f8", true, false).is_none());
+        assert_eq!(new_entry_key("f8", true, true).unwrap().schema, "Shipment");
+        assert!(new_entry_key("f1", false, true).is_none());
+    }
 
     #[test]
     fn keys_are_named_for_the_platform() {

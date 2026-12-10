@@ -2541,18 +2541,23 @@ impl FormPage {
     /// Esc with nothing open: leaves the form, asking first if it has changes.
     fn ask_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_typed(window, cx);
-        // A new entry is dirty from the start: it has changes once one is made here.
-        let changed = if self.doc.inserted() {
-            self.doc.dirty()
-        } else {
-            self.touched
-        };
-        if changed && !self.doc.schema().is_single {
+        if self.has_changes() {
             self.pending = Some(Pending::Leave);
             cx.notify();
         } else {
             self.leave(window, cx);
         }
+    }
+
+    /// Changes not saved. A new entry is dirty from the start: it has changes once one is
+    /// made here.
+    fn has_changes(&self) -> bool {
+        let changed = if self.doc.inserted() {
+            self.doc.dirty()
+        } else {
+            self.touched
+        };
+        changed && !self.doc.schema().is_single
     }
 
     /// Drops the changes and goes back to the page before.
@@ -5089,6 +5094,17 @@ impl FormPage {
                 } else {
                     return;
                 }
+                true
+            }
+            // A new-entry key (F4 to F9) would leave the changes behind unasked.
+            "f4" | "f5" | "f6" | "f7" | "f8" | "f9"
+                if !pmod && !self.embedded && self.quick.is_none() && self.has_changes() =>
+            {
+                let toast = Toast::new(
+                    t("Save this entry (Ctrl+S) or leave it (Esc) first."),
+                    DialogKind::Warning,
+                );
+                self.toast(toast.short(), window, cx);
                 true
             }
             // F2 goes to the entry's date.
