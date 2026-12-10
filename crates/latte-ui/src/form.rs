@@ -325,8 +325,8 @@ pub struct FormPage {
     scanned: (String, Option<std::time::Instant>),
     /// `cooldown`: the code just scanned, so one scan isn't added twice.
     cooldown: Option<(String, std::time::Instant)>,
-    /// Ctrl+A saves wherever the focus is in the form, before a field selects all.
-    _save_key: Subscription,
+    /// Enter in an empty multi-line field goes on, before the field takes it.
+    _enter_key: Subscription,
     /// A value was set or a row added or removed here.
     touched: bool,
     /// The link field a quick edit panel was opened from to make its value, which takes
@@ -427,25 +427,19 @@ impl FormPage {
             focus_on_open: true,
             scanned: (String::new(), None),
             cooldown: None,
-            _save_key: Self::save_key(cx),
+            _enter_key: Self::enter_key(cx),
             touched: false,
             return_to: None,
         }
     }
 
-    /// The keys a text field would take first, caught before it:
-    /// - Ctrl+A (on every platform, so ⌘A still selects all on a Mac) saves or submits as
-    ///   Ctrl+S does, where a field would select all;
-    /// - Enter in an empty multi-line field goes on, as in any other field; once something
-    ///   is typed there, it starts a new line.
-    fn save_key(cx: &mut Context<Self>) -> Subscription {
+    /// Enter in an empty multi-line field goes on, as in any other field, caught before
+    /// the field takes it; once something is typed there, it starts a new line.
+    fn enter_key(cx: &mut Context<Self>) -> Subscription {
         let this = cx.entity().downgrade();
         cx.intercept_keystrokes(move |event, window, cx| {
             let k = &event.keystroke;
-            let m = &k.modifiers;
-            let save = k.key == "a" && m.control && !m.shift && !m.alt && !m.platform;
-            let enter = k.key == "enter" && !m.modified();
-            if !save && !enter {
+            if k.key != "enter" || k.modifiers.modified() {
                 return;
             }
             let Some(this) = this.upgrade() else {
@@ -458,16 +452,11 @@ impl FormPage {
                     || !this.focus.contains_focused(window, cx)
                     || this.pending.is_some()
                     || this.error.is_some()
+                    || !this.in_empty_text(window, cx)
                 {
                     return;
                 }
-                if save {
-                    this.save_or_submit_shortcut(window, cx);
-                } else if this.in_empty_text(window, cx) {
-                    this.move_focus(true, window, cx);
-                } else {
-                    return;
-                }
+                this.move_focus(true, window, cx);
                 cx.stop_propagation();
             });
         })

@@ -21,7 +21,7 @@ The 0.1.0-beta.4 section is the example to follow.
 
 - **Work without the mouse.** Enter moves to the next field and Shift+Enter goes back;
   past the last field, Enter asks to save. In tables, Enter fills a row and starts the
-  next, and Ctrl+D removes one. Ctrl+A saves, Esc leaves (asking first if there are
+  next, and Ctrl+D removes one. Ctrl+S saves, Esc leaves (asking first if there are
   unsaved changes), and PageUp and PageDown open the entry before or after.
 - **Function keys for new entries.** F4 Contra, F5 Payment (pay), F6 Payment (receive),
   F7 Journal Entry, F8 Sales Invoice and F9 Purchase Invoice, from anywhere. Alt+F5 and

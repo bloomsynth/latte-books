@@ -99,10 +99,6 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(&[SHIFT, ENTER], "Go to the previous field"),
             s(
-                &[CTRL, "A"],
-                "Save or Submit an entry, as Ctrl+S does (Control on a Mac)",
-            ),
-            s(
                 &[PMOD, ENTER],
                 "Leave a long text field for the next field, or open the row's form in a table",
             ),
