@@ -17,6 +17,11 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Improvements
+
+- **Anonymous usage counts** now note when the app was updated and from which version,
+  so updates aren't mistaken for new installs. Still no data from the books.
+
 ## [0.1.0-beta.11] - 2026-12-10
 
 Latte Books now works from the keyboard from start to finish: function keys for new
