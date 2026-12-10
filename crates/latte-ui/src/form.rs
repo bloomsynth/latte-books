@@ -69,6 +69,16 @@ enum Key {
     Cell(String, usize, String),
 }
 
+/// A place Enter stops at in a form.
+struct Stop {
+    key: Key,
+    /// The control's focus; `None` for an empty table, where arriving adds a row (`key` is
+    /// then its first row's first cell).
+    focus: Option<FocusHandle>,
+    /// The form section it is in, to scroll to.
+    section: usize,
+}
+
 enum Control {
     Input {
         state: Entity<InputState>,
@@ -4435,10 +4445,9 @@ impl FormPage {
             .into_any_element()
     }
 
-    /// The controls Enter moves through, in the order they are shown: a quick edit panel's
-    /// title, then each field that can be edited, a table's cells row by row. Each comes
-    /// with the form section it is in, to scroll to.
-    fn focus_order(&self, cx: &App) -> Vec<(Key, FocusHandle, usize)> {
+    /// Where Enter stops, in the order shown: a quick edit panel's title, then each field
+    /// that can be edited, a table's cells row by row.
+    fn focus_order(&self, cx: &App) -> Vec<Stop> {
         let fields: Vec<(Field, usize)> = match &self.quick {
             Some(_) => {
                 let mut fields: Vec<Field> = self.title_field().into_iter().collect();
@@ -4469,19 +4478,35 @@ impl FormPage {
         for (f, section) in &fields {
             if f.fieldtype == Some(FieldType::Table) {
                 let columns = field::table_columns(&s.fyo, f);
-                for (i, row) in self.doc.table(&f.fieldname).iter().enumerate() {
+                let rows = self.doc.table(&f.fieldname);
+                for (i, row) in rows.iter().enumerate() {
                     let row_ctx = field::context(&s.fyo, row, Some(&self.doc));
                     for c in columns.iter().filter(|c| !field::is_read_only(c, &row_ctx)) {
                         let key = Key::Cell(f.fieldname.clone(), i, c.fieldname.clone());
-                        keys.push((key, *section));
+                        keys.push((key, *section, true));
                     }
                 }
+                // An empty table is a stop too: arriving adds its first row.
+                if rows.is_empty()
+                    && self.table_editable(f, &ctx)
+                    && let Some(c) = columns.first()
+                {
+                    let key = Key::Cell(f.fieldname.clone(), 0, c.fieldname.clone());
+                    keys.push((key, *section, false));
+                }
             } else if !field::is_read_only(f, &ctx) {
-                keys.push((Key::Field(f.fieldname.clone()), *section));
+                keys.push((Key::Field(f.fieldname.clone()), *section, true));
             }
         }
         keys.into_iter()
-            .filter_map(|(key, section)| {
+            .filter_map(|(key, section, control)| {
+                if !control {
+                    return Some(Stop {
+                        key,
+                        focus: None,
+                        section,
+                    });
+                }
                 let handle = match self.controls.get(&key)? {
                     Control::Input { state, .. } => state.focus_handle(cx),
                     Control::Text { state, .. } => state.focus_handle(cx),
@@ -4489,47 +4514,231 @@ impl FormPage {
                     Control::Check(focus) => focus.clone(),
                     _ => return None,
                 };
-                Some((key, handle, section))
+                Some(Stop {
+                    key,
+                    focus: Some(handle),
+                    section,
+                })
             })
             .collect()
+    }
+
+    /// Rows can be added to and removed from a table field.
+    fn table_editable(&self, f: &Field, ctx: &latte_core::DocContext<'_>) -> bool {
+        self.doc.can_edit() && !field::is_read_only(f, ctx)
+    }
+
+    /// Rows can be added to and removed from the table field named `table`.
+    fn table_can_change(&self, table: &str) -> bool {
+        let s = self.session.borrow();
+        let ctx = field::context(&s.fyo, &self.doc, None);
+        self.doc
+            .schema()
+            .field(table)
+            .is_some_and(|f| self.table_editable(f, &ctx))
+    }
+
+    /// A row is empty while its first cell (an invoice's item, an entry's account) is.
+    fn row_empty(&self, order: &[Stop], table: &str, row: usize, cx: &App) -> bool {
+        order
+            .iter()
+            .find(|stop| matches!(&stop.key, Key::Cell(t, r, _) if t == table && *r == row))
+            .is_some_and(|stop| self.shows_nothing(&stop.key, cx))
+    }
+
+    /// The stop the focus is in.
+    fn focused_stop(&self, order: &[Stop], window: &Window, cx: &App) -> Option<usize> {
+        order.iter().position(|stop| {
+            stop.focus
+                .as_ref()
+                .is_some_and(|h| h.contains_focused(window, cx))
+        })
+    }
+
+    /// Nothing typed in the control: what it shows, not yet its value, which it settles
+    /// only once left.
+    fn shows_nothing(&self, key: &Key, cx: &App) -> bool {
+        match self.controls.get(key) {
+            Some(Control::Input { state, .. }) => state.read(cx).value().trim().is_empty(),
+            Some(Control::Link { state, .. }) => state.read(cx).text(cx).is_empty(),
+            _ => self.current_value(key).is_none_or(|v| {
+                matches!(v, DocValue::Null) || matches!(v, DocValue::Text(t) if t.is_empty())
+            }),
+        }
     }
 
     /// Moves the focus to the next field (`forward`) or the previous one. With no field
     /// focused, the first field takes it if the form has the focus. Returns whether the
     /// key was used.
+    ///
+    /// In a table, Enter past a row's last cell starts a new row, and Enter in the first
+    /// cell of an empty last row drops it and leaves the table.
     fn move_focus(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let order = self.focus_order(cx);
-        let at = order
-            .iter()
-            .position(|(_, h, _)| h.contains_focused(window, cx));
-        let next = match at {
-            Some(i) if forward => i + 1,
-            Some(i) => match i.checked_sub(1) {
-                Some(i) => i,
-                None => return true,
-            },
-            None if self.focus.is_focused(window) && forward => 0,
-            None => return false,
+        let Some(at) = self.focused_stop(&order, window, cx) else {
+            if forward && self.focus.is_focused(window) {
+                self.enter_stop(&order, 0, window, cx);
+                return true;
+            }
+            return false;
         };
-        match order.get(next) {
-            Some((key, handle, section)) => self.focus_field(key, handle, *section, window, cx),
-            // Past the last field the form keeps the focus, so its shortcuts still work.
-            None => self.focus.focus(window, cx),
+        if !forward {
+            // An empty last row left going back is dropped, as going on would.
+            let empty_row = match &order[at].key {
+                Key::Cell(table, row, _) => (row + 1 == self.doc.table(table).len()
+                    && self.table_can_change(table)
+                    && self.row_empty(&order, table, *row, cx))
+                .then(|| (table.clone(), *row)),
+                Key::Field(_) => None,
+            };
+            // An empty table is passed going back: it would add a row.
+            let prev = order[..at].iter().rposition(|stop| stop.focus.is_some());
+            let prev_key = prev.map(|i| order[i].key.clone());
+            if let Some((table, row)) = empty_row {
+                self.remove_row(&table, row, window, cx);
+                let order = self.focus_order(cx);
+                if let Some(i) = prev_key.and_then(|key| order.iter().position(|s| s.key == key)) {
+                    self.enter_stop(&order, i, window, cx);
+                }
+            } else if let Some(i) = prev {
+                self.enter_stop(&order, i, window, cx);
+            }
+            return true;
         }
+        if let Key::Cell(table, row, _) = &order[at].key {
+            let (table, row) = (table.clone(), *row);
+            let in_table = |stop: &Stop| matches!(&stop.key, Key::Cell(t, ..) if *t == table);
+            let in_row =
+                |stop: &Stop| matches!(&stop.key, Key::Cell(t, r, _) if *t == table && *r == row);
+            let first = order.iter().position(in_row);
+            let last_row = row + 1 == self.doc.table(&table).len();
+            let row_empty = self.row_empty(&order, &table, row, cx);
+            let editable = self.table_can_change(&table);
+            if editable && last_row && first == Some(at) && row_empty {
+                let after = order[at..]
+                    .iter()
+                    .find(|stop| !in_table(stop))
+                    .map(|stop| stop.key.clone());
+                self.remove_row(&table, row, window, cx);
+                let order = self.focus_order(cx);
+                let i = after.and_then(|key| order.iter().position(|stop| stop.key == key));
+                self.enter_stop(&order, i.unwrap_or(order.len()), window, cx);
+                return true;
+            }
+            let leaves = !order.get(at + 1).is_some_and(in_table);
+            if editable && last_row && leaves && !row_empty {
+                self.add_row(&table, window, cx);
+                self.focus_row(&table, row + 1, window, cx);
+                return true;
+            }
+        }
+        self.enter_stop(&order, at + 1, window, cx);
+        true
+    }
+
+    /// Focuses stop `i`; an empty table gets its first row, and past the last stop the
+    /// form keeps the focus, so its shortcuts still work.
+    fn enter_stop(
+        &mut self,
+        order: &[Stop],
+        i: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match order.get(i) {
+            Some(Stop {
+                key,
+                focus: Some(handle),
+                section,
+            }) => self.focus_field(key, handle, *section, window, cx),
+            Some(Stop {
+                key: Key::Cell(table, ..),
+                ..
+            }) => {
+                let table = table.clone();
+                self.add_row(&table, window, cx);
+                self.focus_row(&table, 0, window, cx);
+            }
+            _ => self.focus.focus(window, cx),
+        }
+    }
+
+    /// Focuses the first cell of a table's row.
+    fn focus_row(&mut self, table: &str, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let order = self.focus_order(cx);
+        let first = order
+            .iter()
+            .position(|stop| matches!(&stop.key, Key::Cell(t, r, _) if t == table && *r == row));
+        if let Some(i) = first {
+            self.enter_stop(&order, i, window, cx);
+        }
+    }
+
+    /// Ctrl+D: the row the focus is in is removed, and the focus stays in its column.
+    fn remove_focused_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let order = self.focus_order(cx);
+        let Some(Key::Cell(table, row, column)) = self
+            .focused_stop(&order, window, cx)
+            .map(|i| order[i].key.clone())
+        else {
+            return false;
+        };
+        if !self.table_can_change(&table) {
+            return false;
+        }
+        let after = order
+            .iter()
+            .skip_while(|stop| !matches!(&stop.key, Key::Cell(t, ..) if *t == table))
+            .find(|stop| !matches!(&stop.key, Key::Cell(t, ..) if *t == table))
+            .map(|stop| stop.key.clone());
+        self.remove_row(&table, row, window, cx);
+        let rows = self.doc.table(&table).len();
+        let order = self.focus_order(cx);
+        // The next row (now at this index), else the one before, else on past the table.
+        let target = [row, row.wrapping_sub(1)]
+            .into_iter()
+            .filter(|r| *r < rows)
+            .find_map(|r| {
+                order.iter().position(|stop| {
+                    matches!(&stop.key, Key::Cell(t, i, c) if *t == table && *i == r && *c == column)
+                })
+            })
+            .or_else(|| after.and_then(|key| order.iter().position(|stop| stop.key == key)));
+        self.enter_stop(&order, target.unwrap_or(order.len()), window, cx);
+        true
+    }
+
+    /// Ctrl+Enter in a table cell: the row's form, if the table has one (`canEditRow`).
+    fn open_focused_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.quick.is_some() {
+            return false;
+        }
+        let order = self.focus_order(cx);
+        let Some(Key::Cell(table, row, _)) = self
+            .focused_stop(&order, window, cx)
+            .map(|i| order[i].key.clone())
+        else {
+            return false;
+        };
+        if !self.doc.schema().field(&table).is_some_and(|f| f.edit) {
+            return false;
+        }
+        self.open_row(&table, row, window, cx);
         true
     }
 
     /// A new entry starts in its first empty field, as the party of an invoice.
     fn focus_first_empty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let order = self.focus_order(cx);
-        let empty = order.iter().find(|(key, ..)| {
-            matches!(key, Key::Field(_))
-                && self.current_value(key).is_none_or(|v| {
+        let empty = order.iter().position(|stop| {
+            matches!(stop.key, Key::Field(_))
+                && stop.focus.is_some()
+                && self.current_value(&stop.key).is_none_or(|v| {
                     matches!(v, DocValue::Null) || matches!(v, DocValue::Text(t) if t.is_empty())
                 })
         });
-        if let Some((key, handle, section)) = empty.or(order.first()) {
-            self.focus_field(key, handle, *section, window, cx);
+        if let Some(i) = empty.or((!order.is_empty()).then_some(0)) {
+            self.enter_stop(&order, i, window, cx);
         }
     }
 
@@ -4584,9 +4793,20 @@ impl FormPage {
         let handled = match k.key.as_str() {
             // A scanner's Enter ends its code.
             "enter" if scanned => true,
-            // Ctrl+Enter leaves a multi-line field, where Enter starts a new line.
-            "enter" if pmod && !k.modifiers.shift && !k.modifiers.alt && !self.embedded => {
-                if !self.move_focus(true, window, cx) {
+            // Ctrl+Enter opens a table row's form, where it has one; elsewhere it leaves a
+            // multi-line field forward (Ctrl+Shift+Enter back), where Enter starts a line.
+            "enter" if pmod && !k.modifiers.alt && !self.embedded => {
+                let forward = !k.modifiers.shift;
+                if !(forward && self.open_focused_row(window, cx))
+                    && !self.move_focus(forward, window, cx)
+                {
+                    return;
+                }
+                true
+            }
+            // Ctrl+D removes the table row the focus is in.
+            "d" if pmod && !k.modifiers.shift && !k.modifiers.alt && !self.embedded => {
+                if !self.remove_focused_row(window, cx) {
                     return;
                 }
                 true

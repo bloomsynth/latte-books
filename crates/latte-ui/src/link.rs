@@ -277,6 +277,11 @@ impl LinkInput {
             .update(cx, |input, cx| input.select_all(window, cx));
     }
 
+    /// What the field shows now, typed or picked.
+    pub fn text(&self, cx: &App) -> String {
+        self.query(cx)
+    }
+
     /// The text input's focus.
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.input.focus_handle(cx)
