@@ -17,6 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.11] - 2026-12-10
+
+Latte Books now works from the keyboard from start to finish: function keys for new
+entries, Enter from field to field, keys for every list, report and dialog, and a
+Keyboard Shortcuts page to learn them from.
+
 ### What's new
 
 - **Work without the mouse.** Enter moves to the next field and Shift+Enter goes back;
@@ -25,7 +31,7 @@ The 0.1.0-beta.4 section is the example to follow.
   unsaved changes), and PageUp and PageDown open the newer or older entry, as the list
   shows them.
 - **Function keys for new entries.** F4 Contra, F5 Payment (pay), F6 Payment (receive),
-  F7 Journal Entry, F8 Sales Invoice and F9 Purchase Invoice, from anywhere. Alt+F5 and
+  F7 Journal Entry, F8 Sales Invoice and F9 Purchase Invoice, from any page. Alt+F5 and
   Alt+F6 make debit and credit notes.
 - **Keyboard lists and reports.** Up and Down move through the rows, Enter opens one,
   PageUp and PageDown change the page and Ctrl+F opens the filters.
@@ -36,8 +42,8 @@ The 0.1.0-beta.4 section is the example to follow.
 - **Repeat the last narration.** Ctrl+R in a text field, such as a journal entry's
   remark, types in what the last entry of that type has there.
 - **More shortcuts.** Alt+S (or Tab on the dashboard) moves to the sidebar, where the
-  arrows move and Enter opens a page. Alt+G goes to any page, F3 changes the company file (pick one
-  with the arrows and Enter, or Esc to stay), F11 opens Settings, F2 goes to an entry's
+  arrows move and Enter opens a page. Alt+G goes to any page, F3 changes the company
+  file (pick one with the arrows and Enter, or Esc to stay), F11 opens Settings, F2 goes to an entry's
   or a report's dates and Ctrl+PageUp/PageDown change a form's or Settings' tab. In
   Appearance, the arrows pick a theme and Space turns Dark Mode on or off. Tab
   reaches the header buttons and form tabs, button tooltips show their
