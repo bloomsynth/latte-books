@@ -885,11 +885,12 @@ impl ReportPage {
         true
     }
 
-    /// Ctrl+F: the first filter is focused.
-    fn focus_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// Ctrl+F: the first filter is focused; F2 (`dates`): the first date, the period's start.
+    fn focus_filters(&mut self, dates: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let handle = self
             .filters
             .iter()
+            .filter(|f| !dates || matches!(f.kind, FilterKind::Date))
             .find_map(|f| match self.controls.get(&f.fieldname) {
                 Some(FilterControl::Input(state)) => Some(state.focus_handle(cx)),
                 Some(FilterControl::Link(link)) => Some(link.read(cx).focus_handle(cx)),
@@ -1235,7 +1236,8 @@ impl Render for ReportPage {
             .text_color(gray(900))
             .track_focus(&self.focus)
             // Up and Down move through the rows, Enter opens a row's entry or folds a
-            // group, PageUp and PageDown change the page, Ctrl+F (⌘F) goes to the filters.
+            // group, PageUp and PageDown change the page, Ctrl+F (⌘F) goes to the filters
+            // and F2 to the period's dates.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
                 let pmod = k.modifiers.control || k.modifiers.platform;
@@ -1243,7 +1245,8 @@ impl Render for ReportPage {
                     return;
                 }
                 let handled = match k.key.as_str() {
-                    "f" if pmod && !k.modifiers.shift => this.focus_filters(window, cx),
+                    "f" if pmod && !k.modifiers.shift => this.focus_filters(false, window, cx),
+                    "f2" if !k.modifiers.modified() => this.focus_filters(true, window, cx),
                     _ if pmod || k.modifiers.alt => false,
                     "down" => {
                         this.move_highlight(true, cx);

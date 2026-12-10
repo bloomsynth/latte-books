@@ -806,6 +806,14 @@ impl Render for Desk {
                 } else if k.key == "," && pmod && !open_modal {
                     // Latte's own: Ctrl+, (⌘,) opens Settings, as in most desktop apps.
                     this.open(Nav::Route(Route::Settings { tab: None }), true, window, cx);
+                } else if k.key == "/" && pmod && this.search.is_none() {
+                    // Ctrl+/ (⌘/) opens and closes the Shortcuts window.
+                    if this.shortcuts.take().is_some() {
+                        this.restore_focus(window, cx);
+                    } else {
+                        this.shortcuts = Some(cx.new(|_| ShortcutsHelper::new()));
+                    }
+                    cx.notify();
                 } else if k.key == "f1" {
                     this.open_docs(cx);
                 } else if k.key == "g" && k.modifiers.alt && !pmod && !open_modal {

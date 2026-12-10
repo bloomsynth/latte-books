@@ -45,6 +45,7 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             // Latte's own.
             s(&[PMOD, ","], "Open Settings"),
             s(&["F1"], "Open Documentation"),
+            s(&[PMOD, "/"], "Open or close this Shortcuts window"),
             s(&[ALT, "G"], "Go to any page, list or report"),
             s(&["F3"], "Change the company file"),
             s(&["F11"], "Open Settings"),
@@ -147,6 +148,7 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(&[PAGE_UP, PAGE_DOWN], "Go to the previous or next page"),
             s(&[PMOD, "F"], "Go to the filters"),
+            s(&["F2"], "Go to the report's dates"),
             s(&[PMOD, "P"], "Open Print View"),
         ],
     },
