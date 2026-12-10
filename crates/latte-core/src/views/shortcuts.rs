@@ -125,7 +125,7 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(
                 &[CTRL, PAGE_UP, PAGE_DOWN],
-                "Go to the form's tab before or after",
+                "Go to the form's tab before or after, or Settings' tab",
             ),
             s(&[ALT, "2"], "Duplicate the entry"),
             s(&[ALT, "X"], "Cancel the entry"),

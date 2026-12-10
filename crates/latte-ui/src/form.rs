@@ -5203,6 +5203,7 @@ impl FormPage {
                     && !k.modifiers.shift
                     && !k.modifiers.alt
                     && self.quick.is_none()
+                    && !self.embedded
                     && self.tabs.len() > 1 =>
             {
                 let n = self.tabs.len();

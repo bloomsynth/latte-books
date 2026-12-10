@@ -666,11 +666,29 @@ impl Render for SettingsPage {
             .children(dialog)
             .track_focus(&self.focus)
             // `Settings.vue`: Ctrl+S (⌘S) saves, when there is something to save.
+            // Latte's own: Ctrl+PageUp and Ctrl+PageDown go to the tab before or after.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
-                if k.key == "s" && (k.modifiers.control || k.modifiers.platform) {
+                let m = &k.modifiers;
+                if k.key == "s" && (m.control || m.platform) {
                     if this.can_save(cx) {
                         this.save(window, cx);
+                    }
+                    cx.stop_propagation();
+                } else if matches!(k.key.as_str(), "pageup" | "pagedown")
+                    && m.control
+                    && !m.shift
+                    && !m.alt
+                {
+                    let tabs = this.tabs();
+                    let n = tabs.len();
+                    if let Some(at) = tabs.iter().position(|t| t.id == this.tab) {
+                        let next = if k.key == "pagedown" {
+                            (at + 1) % n
+                        } else {
+                            (at + n - 1) % n
+                        };
+                        this.show(tabs[next].id, window, cx);
                     }
                     cx.stop_propagation();
                 }
