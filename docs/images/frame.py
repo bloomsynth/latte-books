@@ -15,7 +15,16 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = Path(__file__).parent
-SHOTS = ["dashboard", "themes", "theme-dark", "theme-retro", "theme-geek", "theme-ledger"]
+SHOTS = [
+    "dashboard",
+    "themes",
+    "theme-dark",
+    "theme-retro",
+    "theme-geek",
+    "theme-ledger",
+    "keyboard-shortcuts",
+    "keyboard-entry",
+]
 
 PAD = 64  # room for the shadow
 RADIUS = 18  # window corner radius
