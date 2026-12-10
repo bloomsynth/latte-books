@@ -17,6 +17,11 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Improvements
+
+- **Pick a theme when you start.** Setting up a new company now lets you choose the
+  theme, and shows it at once.
+
 ## [0.1.0-beta.10] - 2026-12-09
 
 Latte Books now comes in four looks: pick one in Settings, Appearance.
