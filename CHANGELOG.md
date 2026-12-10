@@ -35,7 +35,8 @@ The 0.1.0-beta.4 section is the example to follow.
   company is closed.
 - **Repeat the last narration.** Ctrl+R in a text field, such as a journal entry's
   remark, types in what the last entry of that type has there.
-- **More shortcuts.** Alt+G goes to any page, F3 changes the company file (pick one
+- **More shortcuts.** Alt+S moves to the sidebar, where the arrows move and Enter
+  opens a page. Alt+G goes to any page, F3 changes the company file (pick one
   with the arrows and Enter, or Esc to stay), F11 opens Settings, F2 goes to an entry's
   or a report's dates and Ctrl+PageUp/PageDown change a form's or Settings' tab. In
   Appearance, the arrows pick a theme and Space turns Dark Mode on or off. Tab

@@ -50,6 +50,11 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             s(&[PMOD, "/"], "Open or close this Shortcuts window"),
             s(&[ALT, "G"], "Go to any page, list or report"),
             s(
+                &[ALT, "S"],
+                "Move to the sidebar: Up and Down move, Right and Left go into a group and \
+                 out, Enter opens, Esc goes back to the page",
+            ),
+            s(
                 &[ALT, "F2"],
                 "Set the working period: the dates reports open with",
             ),
