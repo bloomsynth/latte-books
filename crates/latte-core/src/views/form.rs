@@ -880,7 +880,7 @@ pub fn last_text(fyo: &Fyo, doc: &Doc, fieldname: &str) -> Result<Option<String>
 }
 
 /// The saved entry of the same type made just before `doc` (`later` false) or just after
-/// it, for PageUp and PageDown on a form. Entries are in the order they were made.
+/// it, for PageDown and PageUp on a form. Entries are in the order they were made.
 pub fn neighbour(fyo: &Fyo, doc: &Doc, later: bool) -> Result<Option<String>, Error> {
     let Some(name) = doc.name().filter(|_| doc.inserted()) else {
         return Ok(None);

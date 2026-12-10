@@ -121,7 +121,7 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(
                 &[PAGE_UP, PAGE_DOWN],
-                "Open the entry made before or after this one",
+                "Open the newer or older entry, as the list shows them, newest at the top",
             ),
             s(
                 &[CTRL, PAGE_UP, PAGE_DOWN],

@@ -2588,7 +2588,7 @@ impl FormPage {
         }
     }
 
-    /// PageUp and PageDown on a saved form: the entry made before or after it.
+    /// PageUp and PageDown on a saved form: the entry made after or before it.
     fn open_neighbour(&mut self, later: bool, cx: &mut Context<Self>) -> bool {
         if self.doc.dirty() {
             return false;
@@ -5214,7 +5214,9 @@ impl FormPage {
                     && !self.embedded
                     && !self.in_text(window, cx) =>
             {
-                if !self.open_neighbour(k.key == "pagedown", cx) {
+                // As the list shows them, newest first: PageUp the newer entry, PageDown
+                // the older one.
+                if !self.open_neighbour(k.key == "pageup", cx) {
                     return;
                 }
                 true
