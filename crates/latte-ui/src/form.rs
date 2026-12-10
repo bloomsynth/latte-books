@@ -114,6 +114,8 @@ enum Pending {
     Insufficient(Vec<(String, f64)>),
     Cancel,
     Delete,
+    /// Esc on a form with changes: they are dropped and the form left.
+    Leave,
 }
 
 /// The side panel beside the form; only one shows at a time.
@@ -320,6 +322,13 @@ pub struct FormPage {
     scanned: (String, Option<std::time::Instant>),
     /// `cooldown`: the code just scanned, so one scan isn't added twice.
     cooldown: Option<(String, std::time::Instant)>,
+    /// Ctrl+A saves wherever the focus is in the form, before a field selects all.
+    _save_key: Subscription,
+    /// A value was set or a row added or removed here.
+    touched: bool,
+    /// The link field a quick edit panel was opened from to make its value, which takes
+    /// the focus back when the panel closes.
+    return_to: Option<Key>,
 }
 
 impl EventEmitter<Navigate> for FormPage {}
@@ -331,9 +340,16 @@ impl QuickHost for FormPage {
 
     fn quick_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.quick_panels.is_empty() {
-            // The panel had the focus: the form takes it back for its shortcuts.
+            // The panel had the focus: the field it was made from takes it back, else the
+            // form, for its shortcuts.
             if self.quick.is_none() && !self.embedded {
                 self.focus.focus(window, cx);
+                if let Some(key) = self.return_to.take() {
+                    let order = self.focus_order(cx);
+                    if let Some(i) = order.iter().position(|stop| stop.key == key) {
+                        self.enter_stop(&order, i, window, cx);
+                    }
+                }
             }
         } else {
             self.side = Side::None;
@@ -407,7 +423,59 @@ impl FormPage {
             focus_on_open: true,
             scanned: (String::new(), None),
             cooldown: None,
+            _save_key: Self::save_key(cx),
+            touched: false,
+            return_to: None,
         }
+    }
+
+    /// The keys a text field would take first, caught before it:
+    /// - Ctrl+A (on every platform, so ⌘A still selects all on a Mac) saves or submits as
+    ///   Ctrl+S does, where a field would select all;
+    /// - Enter in an empty multi-line field goes on, as in any other field; once something
+    ///   is typed there, it starts a new line.
+    fn save_key(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let k = &event.keystroke;
+            let m = &k.modifiers;
+            let save = k.key == "a" && m.control && !m.shift && !m.alt && !m.platform;
+            let enter = k.key == "enter" && !m.modified();
+            if !save && !enter {
+                return;
+            }
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                // The innermost form: a quick edit panel open beside this one takes it.
+                if this.embedded
+                    || !this.quick_panels.is_empty()
+                    || !this.focus.contains_focused(window, cx)
+                    || this.pending.is_some()
+                    || this.error.is_some()
+                {
+                    return;
+                }
+                if save {
+                    this.save_or_submit_shortcut(window, cx);
+                } else if this.in_empty_text(window, cx) {
+                    this.move_focus(true, window, cx);
+                } else {
+                    return;
+                }
+                cx.stop_propagation();
+            });
+        })
+    }
+
+    /// The focus is in a multi-line field with nothing in it.
+    fn in_empty_text(&self, window: &Window, cx: &App) -> bool {
+        self.controls.values().any(|control| {
+            matches!(control, Control::Text { state, .. }
+                if state.focus_handle(cx).is_focused(window)
+                    && state.read(cx).value().trim().is_empty())
+        })
     }
 
     /// `focusOrSelectFormControl`: a quick edit panel focuses its title, else its first
@@ -1558,6 +1626,7 @@ impl FormPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.return_to = Some(key.clone());
         let doc = {
             let s = self.session.borrow();
             let values = match key {
@@ -1753,6 +1822,7 @@ impl FormPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.touched = true;
         let result = {
             let mut s = self.session.borrow_mut();
             match key {
@@ -1789,6 +1859,7 @@ impl FormPage {
     }
 
     fn add_row(&mut self, table: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.touched = true;
         let result = {
             let mut s = self.session.borrow_mut();
             self.doc
@@ -2453,6 +2524,126 @@ impl FormPage {
                 self.run("cancelled", |doc, fyo| doc.cancel(fyo), window, cx);
             }
             Pending::Delete => self.delete(window, cx),
+            Pending::Leave => {
+                self.pending = None;
+                self.leave(window, cx);
+            }
+        }
+    }
+
+    /// A dialog closed: the form takes the focus back from it, so its keys work.
+    fn refocus(&self, window: &mut Window, cx: &mut App) {
+        if !self.embedded {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    /// Esc with nothing open: leaves the form, asking first if it has changes.
+    fn ask_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_typed(window, cx);
+        // A new entry is dirty from the start: it has changes once one is made here.
+        let changed = if self.doc.inserted() {
+            self.doc.dirty()
+        } else {
+            self.touched
+        };
+        if changed && !self.doc.schema().is_single {
+            self.pending = Some(Pending::Leave);
+            cx.notify();
+        } else {
+            self.leave(window, cx);
+        }
+    }
+
+    /// Drops the changes and goes back to the page before.
+    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.doc.dirty() && self.doc.inserted() {
+            let mut s = self.session.borrow_mut();
+            self.doc.load(&mut s.fyo).ok();
+        }
+        self.go_back(window, cx);
+    }
+
+    /// `router.back()`; with nowhere to go back to, the list.
+    fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let schema = self.doc.schema_name().to_owned();
+        let label = self.doc.schema().label.clone();
+        let list = Route::list(&schema, &label, None);
+        let desk = cx
+            .try_global::<crate::desk::NavState>()
+            .filter(|n| n.can_back)
+            .and_then(|n| n.desk.upgrade());
+        match desk {
+            Some(desk) => window.defer(cx, move |window, cx| {
+                desk.update(cx, |desk, cx| desk.go_back(window, cx));
+            }),
+            None => cx.emit(Navigate(Nav::Route(list))),
+        }
+    }
+
+    /// Enter past the last field: asks to save (then submit), as Ctrl+S does.
+    fn finish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        let doc = &self.doc;
+        if doc.can_save() || doc.not_inserted() || doc.can_submit() {
+            self.save_or_submit_shortcut(window, cx);
+        }
+    }
+
+    /// PageUp and PageDown on a saved form: the entry made before or after it.
+    fn open_neighbour(&mut self, later: bool, cx: &mut Context<Self>) -> bool {
+        if self.doc.dirty() {
+            return false;
+        }
+        let name = {
+            let s = self.session.borrow();
+            form_view::neighbour(&s.fyo, &self.doc, later)
+        };
+        match name {
+            Ok(Some(name)) => cx.emit(Navigate(Nav::Route(Route::Form {
+                schema: self.doc.schema_name().to_owned(),
+                name: Some(name),
+            }))),
+            Ok(None) => {}
+            Err(e) => {
+                self.error = Some(e.to_string());
+                cx.notify();
+            }
+        }
+        true
+    }
+
+    /// Alt+2: a copy of the entry, as the Duplicate action makes (`getDuplicateAction`).
+    fn duplicate_shortcut(&mut self, cx: &mut Context<Self>) {
+        let doc = &self.doc;
+        let submittable = doc.schema().is_submittable;
+        if !doc.schema().is_single && (!submittable || doc.is_submitted()) && !doc.not_inserted() {
+            self.open_made(|doc, fyo| doc.duplicate(fyo).map(Some), cx);
+        }
+    }
+
+    /// Alt+X cancels a submitted entry; Alt+D deletes one that can be.
+    fn cancel_shortcut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.doc.can_cancel() {
+            self.pending = Some(Pending::Cancel);
+            cx.notify();
+        } else {
+            let toast = Toast::new(
+                form_view::cannot_cancel_message(&self.doc),
+                DialogKind::Warning,
+            );
+            self.toast(toast.short(), window, cx);
+        }
+    }
+
+    fn delete_shortcut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let doc = &self.doc;
+        if doc.inserted() && doc.can_delete() && !doc.schema().is_single {
+            self.pending = Some(Pending::Delete);
+            cx.notify();
+        } else {
+            let toast = Toast::new(form_view::cannot_cancel_message(doc), DialogKind::Warning);
+            self.toast(toast.short(), window, cx);
         }
     }
 
@@ -2488,17 +2679,7 @@ impl FormPage {
             cx.emit(Navigate(Nav::Reopen(list)));
             return;
         }
-        // `router.back()`; with nowhere to go back to, the list.
-        let desk = cx
-            .try_global::<crate::desk::NavState>()
-            .filter(|n| n.can_back)
-            .and_then(|n| n.desk.upgrade());
-        match desk {
-            Some(desk) => window.defer(cx, move |window, cx| {
-                desk.update(cx, |desk, cx| desk.go_back(window, cx));
-            }),
-            None => cx.emit(Navigate(Nav::Route(list))),
-        }
+        self.go_back(window, cx);
     }
 
     /// Opens a document made from this one (a payment, a return, a copy) as a new form.
@@ -3165,8 +3346,9 @@ impl FormPage {
     /// or an action's error.
     fn render_dialog(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if let Some(error) = &self.error {
-            let close = cx.listener(|this, _, _, cx| {
+            let close = cx.listener(|this, _, window, cx| {
                 this.error = None;
+                this.refocus(window, cx);
                 cx.notify();
             });
             return Some(
@@ -3211,11 +3393,22 @@ impl FormPage {
                     form_view::delete_message(&self.doc).to_owned(),
                     DialogKind::Warning,
                 ),
+                Pending::Leave => (
+                    t("Discard changes?"),
+                    t("The changes made to this entry will be lost."),
+                    DialogKind::Warning,
+                ),
             }
         };
-        let yes = cx.listener(move |this, _, window, cx| this.confirm(pending.clone(), window, cx));
-        let no = cx.listener(|this, _, _, cx| {
+        let yes = cx.listener(move |this, _, window, cx| {
+            this.confirm(pending.clone(), window, cx);
+            if this.pending.is_none() {
+                this.refocus(window, cx);
+            }
+        });
+        let no = cx.listener(|this, _, window, cx| {
             this.pending = None;
+            this.refocus(window, cx);
             cx.notify();
         });
         Some(
@@ -4621,8 +4814,10 @@ impl FormPage {
                     .map(|stop| stop.key.clone());
                 self.remove_row(&table, row, window, cx);
                 let order = self.focus_order(cx);
-                let i = after.and_then(|key| order.iter().position(|stop| stop.key == key));
-                self.enter_stop(&order, i.unwrap_or(order.len()), window, cx);
+                match after.and_then(|key| order.iter().position(|stop| stop.key == key)) {
+                    Some(i) => self.enter_stop(&order, i, window, cx),
+                    None => self.finish(window, cx),
+                }
                 return true;
             }
             let leaves = !order.get(at + 1).is_some_and(in_table);
@@ -4632,7 +4827,11 @@ impl FormPage {
                 return true;
             }
         }
-        self.enter_stop(&order, at + 1, window, cx);
+        if at + 1 < order.len() {
+            self.enter_stop(&order, at + 1, window, cx);
+        } else {
+            self.finish(window, cx);
+        }
         true
     }
 
@@ -4706,6 +4905,29 @@ impl FormPage {
             .or_else(|| after.and_then(|key| order.iter().position(|stop| stop.key == key)));
         self.enter_stop(&order, target.unwrap_or(order.len()), window, cx);
         true
+    }
+
+    /// F2: the focus goes to the entry's date, the first date field.
+    fn focus_date(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let order = self.focus_order(cx);
+        let date = order.iter().position(|stop| {
+            matches!(stop.key, Key::Field(_))
+                && stop.focus.is_some()
+                && self.field_of(&stop.key).is_some_and(|f| {
+                    matches!(f.fieldtype, Some(FieldType::Date | FieldType::Datetime))
+                })
+        });
+        if let Some(i) = date {
+            self.enter_stop(&order, i, window, cx);
+        }
+        date.is_some()
+    }
+
+    /// The focus is in a multi-line field, where PageUp and PageDown move the cursor.
+    fn in_text(&self, window: &Window, cx: &App) -> bool {
+        self.controls.values().any(|control| {
+            matches!(control, Control::Text { state, .. } if state.focus_handle(cx).is_focused(window))
+        })
     }
 
     /// Ctrl+Enter in a table cell: the row's form, if the table has one (`canEditRow`).
@@ -4861,8 +5083,48 @@ impl FormPage {
                     self.close_quick(window, cx);
                 } else if !matches!(self.side, Side::None) {
                     self.close_side(window, cx);
+                } else if !self.embedded {
+                    // Nothing open: Esc leaves the form.
+                    self.ask_leave(window, cx);
                 } else {
                     return;
+                }
+                true
+            }
+            // F2 goes to the entry's date.
+            "f2" if !k.modifiers.modified() && !self.embedded => {
+                if !self.focus_date(window, cx) {
+                    return;
+                }
+                true
+            }
+            // On a saved entry: PageUp and PageDown open the one made before and after it,
+            // Alt+2 copies it, Alt+X cancels it and Alt+D deletes it.
+            "pageup" | "pagedown"
+                if !k.modifiers.modified()
+                    && self.quick.is_none()
+                    && !self.embedded
+                    && !self.in_text(window, cx) =>
+            {
+                if !self.open_neighbour(k.key == "pagedown", cx) {
+                    return;
+                }
+                true
+            }
+            "2" | "x" | "d"
+                if k.modifiers.alt
+                    && !pmod
+                    && !k.modifiers.shift
+                    && self.quick.is_none()
+                    && !self.embedded =>
+            {
+                if self.pending.is_none() && self.error.is_none() {
+                    self.commit_typed(window, cx);
+                    match k.key.as_str() {
+                        "2" => self.duplicate_shortcut(cx),
+                        "x" => self.cancel_shortcut(window, cx),
+                        _ => self.delete_shortcut(window, cx),
+                    }
                 }
                 true
             }

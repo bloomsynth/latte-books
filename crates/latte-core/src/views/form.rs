@@ -19,7 +19,7 @@
 //   only reads the item and adds no row.
 
 use jiff::Timestamp;
-use latte_db::{DocValue, DocValueMap, Filter, FilterOperand, FilterValue, GetAllOptions};
+use latte_db::{DocValue, DocValueMap, Filter, FilterOperand, FilterValue, GetAllOptions, Order};
 use latte_schema::{Field, FieldType};
 
 use crate::Error;
@@ -849,4 +849,39 @@ pub fn add_item(fyo: &mut Fyo, doc: &mut Doc, name: &str) -> Result<(), Error> {
     let last = doc.table("items").len() - 1;
     doc.set_child(fyo, "items", last, "item", DocValue::Text(name.to_owned()))?;
     Ok(())
+}
+
+/// The saved entry of the same type made just before `doc` (`later` false) or just after
+/// it, for PageUp and PageDown on a form. Entries are in the order they were made.
+pub fn neighbour(fyo: &Fyo, doc: &Doc, later: bool) -> Result<Option<String>, Error> {
+    let Some(name) = doc.name().filter(|_| doc.inserted()) else {
+        return Ok(None);
+    };
+    if doc.schema().is_single || doc.schema().is_child {
+        return Ok(None);
+    }
+    let options = GetAllOptions {
+        fields: Some(vec!["name".to_owned()]),
+        order_by: Some(vec!["created".to_owned(), "name".to_owned()]),
+        order: Some(Order::Asc),
+        ..GetAllOptions::default()
+    };
+    let names: Vec<String> = fyo
+        .db
+        .get_all_docs(doc.schema_name(), &options)?
+        .into_iter()
+        .filter_map(|row| match row.get("name") {
+            Some(DocValue::Text(name)) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    let Some(at) = names.iter().position(|n| n == name) else {
+        return Ok(None);
+    };
+    let other = if later {
+        at.checked_add(1)
+    } else {
+        at.checked_sub(1)
+    };
+    Ok(other.and_then(|i| names.get(i).cloned()))
 }

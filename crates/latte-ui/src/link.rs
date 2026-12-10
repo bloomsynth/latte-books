@@ -516,6 +516,19 @@ impl LinkInput {
                 }
             }
             "escape" if self.open => self.open = false,
+            // Alt+C makes a new document of the link's type, named what was typed.
+            "c" if event.keystroke.modifiers.alt
+                && !event.keystroke.modifiers.control
+                && !event.keystroke.modifiers.platform
+                && self.is_link
+                && self.create =>
+            {
+                let typed: SharedString = self.keyword.clone().unwrap_or_default().into();
+                self.open = false;
+                self.keyword = None;
+                self.restore(window, cx);
+                cx.emit(LinkCreate(typed));
+            }
             _ => return,
         }
         if let Some(h) = self.highlighted {

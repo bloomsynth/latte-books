@@ -364,3 +364,27 @@ fn system_settings_shows_lattes_version_and_the_files_under_compatibility() {
         );
     }
 }
+
+#[test]
+fn page_up_and_down_go_to_the_entry_made_before_and_after() {
+    let mut fyo = books();
+    let new = fyo.get_new_doc("SalesInvoice", DocValueMap::new()).unwrap();
+    assert_eq!(neighbour(&fyo, &new, true).unwrap(), None);
+    let mut names = Vec::new();
+    for _ in 0..3 {
+        let mut doc = sales_invoice(&mut fyo, 1.0);
+        doc.sync(&mut fyo).unwrap();
+        names.push(doc.name().unwrap().to_owned());
+    }
+    let middle = fyo.get_doc("SalesInvoice", Some(&names[1])).unwrap();
+    assert_eq!(
+        neighbour(&fyo, &middle, false).unwrap(),
+        Some(names[0].clone())
+    );
+    assert_eq!(
+        neighbour(&fyo, &middle, true).unwrap(),
+        Some(names[2].clone())
+    );
+    let last = fyo.get_doc("SalesInvoice", Some(&names[2])).unwrap();
+    assert_eq!(neighbour(&fyo, &last, true).unwrap(), None);
+}
