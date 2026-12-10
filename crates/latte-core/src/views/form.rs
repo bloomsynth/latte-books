@@ -851,6 +851,34 @@ pub fn add_item(fyo: &mut Fyo, doc: &mut Doc, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// Ctrl+R: what the last entry of the same type, other than this one, has in a text
+/// field, such as a journal entry's remark: the latest of the recent entries that has any.
+pub fn last_text(fyo: &Fyo, doc: &Doc, fieldname: &str) -> Result<Option<String>, Error> {
+    if doc.schema().is_single || doc.schema().is_child || doc.schema().field(fieldname).is_none() {
+        return Ok(None);
+    }
+    let options = GetAllOptions {
+        fields: Some(vec!["name".to_owned(), fieldname.to_owned()]),
+        order_by: Some(vec!["created".to_owned(), "name".to_owned()]),
+        order: Some(Order::Desc),
+        limit: Some(200),
+        ..GetAllOptions::default()
+    };
+    let this = doc.name().filter(|_| doc.inserted());
+    Ok(fyo
+        .db
+        .get_all_docs(doc.schema_name(), &options)?
+        .into_iter()
+        .filter(|row| match (row.get("name"), this) {
+            (Some(DocValue::Text(name)), Some(this)) => name != this,
+            _ => true,
+        })
+        .find_map(|row| match row.get(fieldname) {
+            Some(DocValue::Text(text)) if !text.trim().is_empty() => Some(text.clone()),
+            _ => None,
+        }))
+}
+
 /// The saved entry of the same type made just before `doc` (`later` false) or just after
 /// it, for PageUp and PageDown on a form. Entries are in the order they were made.
 pub fn neighbour(fyo: &Fyo, doc: &Doc, later: bool) -> Result<Option<String>, Error> {

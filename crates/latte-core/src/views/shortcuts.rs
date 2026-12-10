@@ -109,6 +109,10 @@ pub const GROUPS: [ShortcutGroup; 8] = [
             ),
             s(&["F2"], "Go to the date"),
             s(
+                &[PMOD, "R"],
+                "In a text field, repeat what the last entry of this type has there",
+            ),
+            s(
                 &[PAGE_UP, PAGE_DOWN],
                 "Open the entry made before or after this one",
             ),

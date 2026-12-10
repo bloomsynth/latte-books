@@ -4935,6 +4935,66 @@ impl FormPage {
         })
     }
 
+    /// Ctrl+R in a text field: what the last entry of this type has there, such as its
+    /// remark or terms, typed in again.
+    fn repeat_text(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.doc.can_edit() {
+            return false;
+        }
+        let focused = self.controls.iter().find_map(|(key, control)| {
+            let Key::Field(fieldname) = key else {
+                return None;
+            };
+            let text_field = || {
+                self.doc.schema().field(fieldname).is_some_and(|f| {
+                    matches!(
+                        f.fieldtype,
+                        None | Some(FieldType::Data) | Some(FieldType::Text)
+                    ) && !f.read_only
+                })
+            };
+            match control {
+                Control::Text { state, .. } if state.focus_handle(cx).is_focused(window) => {
+                    Some((key.clone(), fieldname.clone(), None))
+                }
+                Control::Input { state, .. }
+                    if state.focus_handle(cx).is_focused(window) && text_field() =>
+                {
+                    Some((key.clone(), fieldname.clone(), Some(state.clone())))
+                }
+                _ => None,
+            }
+        });
+        let Some((key, fieldname, input)) = focused else {
+            return false;
+        };
+        let text = {
+            let s = self.session.borrow();
+            form_view::last_text(&s.fyo, &self.doc, &fieldname)
+        };
+        let text = match text {
+            Ok(Some(text)) => text,
+            Ok(None) => return true,
+            Err(e) => {
+                self.error = Some(e.to_string());
+                cx.notify();
+                return true;
+            }
+        };
+        match (input, self.controls.get(&key)) {
+            (Some(state), _) => state.update(cx, |input, cx| {
+                input.set_value(text.clone(), window, cx);
+                input.select_all(window, cx);
+            }),
+            (None, Some(Control::Text { state, .. })) => {
+                state.update(cx, |input, cx| input.set_value(text.clone(), window, cx))
+            }
+            _ => {}
+        }
+        self.set_value(&key, DocValue::Text(text), window, cx);
+        true
+    }
+
     /// Ctrl+Enter in a table cell: the row's form, if the table has one (`canEditRow`).
     fn open_focused_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.quick.is_some() {
@@ -5027,6 +5087,13 @@ impl FormPage {
                 if !(forward && self.open_focused_row(window, cx))
                     && !self.move_focus(forward, window, cx)
                 {
+                    return;
+                }
+                true
+            }
+            // Ctrl+R repeats the last entry's text in the focused field.
+            "r" if pmod && !k.modifiers.shift && !k.modifiers.alt && !self.embedded => {
+                if !self.repeat_text(window, cx) {
                     return;
                 }
                 true

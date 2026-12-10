@@ -388,3 +388,29 @@ fn page_up_and_down_go_to_the_entry_made_before_and_after() {
     let last = fyo.get_doc("SalesInvoice", Some(&names[2])).unwrap();
     assert_eq!(neighbour(&fyo, &last, true).unwrap(), None);
 }
+
+#[test]
+fn ctrl_r_repeats_the_last_entrys_text() {
+    let mut fyo = books();
+    let new = fyo.get_new_doc("SalesInvoice", DocValueMap::new()).unwrap();
+    assert_eq!(last_text(&fyo, &new, "terms").unwrap(), None);
+    let mut first = sales_invoice(&mut fyo, 1.0);
+    first
+        .set(&mut fyo, "terms", DocValue::Text("Net 30".into()))
+        .unwrap();
+    first.sync(&mut fyo).unwrap();
+    // A later entry with no terms is passed over.
+    let mut second = sales_invoice(&mut fyo, 1.0);
+    second.sync(&mut fyo).unwrap();
+    let new = fyo.get_new_doc("SalesInvoice", DocValueMap::new()).unwrap();
+    assert_eq!(
+        last_text(&fyo, &new, "terms").unwrap(),
+        Some("Net 30".to_owned())
+    );
+    // An entry never repeats its own.
+    let first = fyo
+        .get_doc("SalesInvoice", Some(first.name().unwrap()))
+        .unwrap();
+    assert_eq!(last_text(&fyo, &first, "terms").unwrap(), None);
+    assert_eq!(last_text(&fyo, &new, "noSuchField").unwrap(), None);
+}
