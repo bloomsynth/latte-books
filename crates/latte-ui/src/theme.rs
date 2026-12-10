@@ -9,6 +9,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use gpui_kit::*;
 
+use crate::books::{self, Text as _};
+use crate::i18n::t;
+use gpui_kit::component::*;
+
 /// The config key the chosen theme is kept under.
 const KEY: &str = "theme";
 
@@ -347,6 +351,97 @@ pub(crate) fn set(id: ThemeId, dark: bool) -> bool {
 pub fn choose(id: ThemeId, cx: &mut App) {
     crate::session::set_config_value(KEY, id.key());
     crate::books::apply(id, dark_mode(), cx);
+}
+
+/// A card for each theme, each with a small picture of it; clicking one picks it. Settings'
+/// Appearance tab and the setup wizard show them.
+pub fn cards() -> Div {
+    let chosen = current();
+    let cards = ThemeId::ALL.into_iter().map(|id| {
+        let palette = id.palette(false);
+        let picked = id == chosen;
+        let sidebar = palette
+            .sidebar
+            .as_ref()
+            .map_or(palette.grays[0], |s| s.background);
+        let accent = palette
+            .sidebar
+            .as_ref()
+            .map_or(palette.grays[9], |s| s.mark);
+        let page = if palette.dark {
+            palette.grays[11]
+        } else {
+            palette.page
+        };
+        let ink = if palette.dark {
+            palette.grays[2]
+        } else {
+            palette.ink
+        };
+        // A small picture of the theme: its sidebar, a page with a heading and a
+        // row, and its accent.
+        let preview = div()
+            .h_flex()
+            .h(px(56.))
+            .w_full()
+            .rounded(books::radius())
+            .overflow_hidden()
+            .border_1()
+            .border_color(books::gray(200))
+            .child(
+                div()
+                    .w(px(28.))
+                    .h_full()
+                    .bg(books::hex(sidebar))
+                    .border_l_4()
+                    .border_color(books::hex(accent)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .v_flex()
+                    .gap_1()
+                    .p_2()
+                    .bg(books::hex(page))
+                    .child(div().h(px(6.)).w(px(48.)).bg(books::hex(ink)))
+                    .child(div().h(px(4.)).w(px(72.)).bg(books::hex(palette.grays[4])))
+                    .child(div().h(px(4.)).w(px(56.)).bg(books::hex(palette.grays[4]))),
+            );
+        div()
+            .id(id.key())
+            .v_flex()
+            .w(px(130.))
+            .gap_1()
+            .p_2()
+            .cursor_pointer()
+            .rounded(books::radius_lg())
+            .border_2()
+            .border_color(if picked {
+                books::black()
+            } else {
+                books::gray(200)
+            })
+            .hover(|d| d.bg(books::gray(50)))
+            .child(preview)
+            .child(
+                div()
+                    .text_13()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(books::gray(900))
+                    .child(t(id.label())),
+            )
+            .child(
+                div()
+                    .text_11()
+                    .text_color(books::gray(600))
+                    .child(t(id.description())),
+            )
+            .on_click(move |_, _, cx| {
+                choose(id, cx);
+            })
+    });
+    div().flex().flex_row().flex_wrap().gap_2().children(cards)
 }
 
 #[cfg(test)]
