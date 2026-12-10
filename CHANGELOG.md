@@ -45,6 +45,8 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ### Improvements
 
+- **A tidier Quick Search.** Ctrl+K and Alt+G offer the lists in the sidebar, not every
+  kind of record the app keeps, such as those of features that are turned off.
 - **Pick a theme when you start.** Setting up a new company now lets you choose the
   theme, and shows it at once.
 

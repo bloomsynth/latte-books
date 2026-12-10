@@ -850,34 +850,25 @@ fn report_list(fyo: &Fyo) -> Vec<SearchItem> {
         .collect()
 }
 
-/// `getListViewList`: a list of every schema that isn't a child or single (Books builds a
-/// shorter list, then overwrites it with every schema), and the filtered lists.
+/// `getListViewList`, cut to the lists the sidebar shows, by its names. Books lists
+/// every schema that isn't a child or single, so the lists of features that are off
+/// (Color, Loyalty Point Entry, Coupon Code) and records nobody opens (Patch Run, Single
+/// Value) were offered too. A feature's lists come back when it is turned on, as its
+/// sidebar entries do.
 fn list_view_list(fyo: &Fyo) -> Vec<SearchItem> {
-    let list = |label: &str, schema: &str, filters: Option<&str>| {
-        let target = SearchTarget::Route(Route::list(schema, label, filters));
-        item(label, SearchGroup::List, target)
-    };
-
-    let mut items: Vec<SearchItem> = fyo
-        .db
-        .schema_map()
-        .keys()
-        .filter_map(|name| fyo.schema(name))
-        .filter(|s| !s.is_child && !s.is_single)
-        .map(|s| list(&s.label, &s.name, None))
-        .collect();
-
-    for (label, schema, filters) in [
-        ("Customers", "Party", "Customers"),
-        ("Suppliers", "Party", "Suppliers"),
-        ("Party", "Party", "Party"),
-        ("Sales Items", "Item", "SalesItems"),
-        ("Sales Payments", "Payment", "SalesPayments"),
-        ("Purchase Items", "Item", "PurchaseItems"),
-        ("Items", "Item", "Items"),
-        ("Purchase Payments", "Payment", "PurchasePayments"),
-    ] {
-        items.push(list(label, schema, Some(filters)));
+    let mut items: Vec<SearchItem> = Vec::new();
+    for group in crate::views::sidebar::sidebar(fyo) {
+        let rows = std::iter::once((group.label.clone(), group.route.clone())).chain(
+            group
+                .items
+                .iter()
+                .map(|i| (i.label.clone(), i.route.clone())),
+        );
+        for (label, route) in rows {
+            if matches!(route, Route::List { .. }) && !items.iter().any(|i| i.label == label) {
+                items.push(item(&label, SearchGroup::List, SearchTarget::Route(route)));
+            }
+        }
     }
     items
 }
@@ -914,6 +905,24 @@ mod tests {
         assert_eq!(fuzzy_match("", "abc"), (true, 2.0));
         assert_eq!(fuzzy_match("abd", "abc"), (false, NO_MATCH));
         assert_eq!(fuzzy_match("ba", "ab"), (false, NO_MATCH));
+    }
+
+    #[test]
+    fn the_lists_are_the_sidebars() {
+        let file = TempFile::new("search lists");
+        let fyo = indian_company(&file);
+        let searcher = Searcher::new(&fyo).unwrap();
+        let lists: Vec<String> = searcher
+            .search("")
+            .into_iter()
+            .filter(|i| i.group == SearchGroup::List)
+            .map(|i| i.label)
+            .collect();
+        assert!(lists.iter().any(|l| l == "Sales Invoices"), "{lists:?}");
+        assert!(lists.iter().any(|l| l == "Customers"), "{lists:?}");
+        for hidden in ["Color", "Loyalty Point Entry", "Patch Run", "Single Value"] {
+            assert!(!lists.iter().any(|l| l == hidden), "{hidden} in {lists:?}");
+        }
     }
 
     #[test]
