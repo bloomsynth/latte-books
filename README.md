@@ -44,6 +44,9 @@
 
 - **Built for speed.** Made to be one of the fastest accounting apps you can install.
   Written from scratch in Rust, Latte Books opens in under a second.
+- **Built for the keyboard.** Make a whole invoice without the mouse: F8 starts one,
+  Enter moves from field to field and row to row, and Ctrl+S saves. Every page, list and
+  report has its keys, and Ctrl+/ shows them all.
 - **Built for AI.** Ask about your accounts, draft invoices or record a month of bills
   in plain words, from the AI assistant you already use. It asks you before anything is
   posted to your accounts. Connect one in a click:
@@ -78,6 +81,37 @@ What makes it this fast:
   an invoice takes about as long with thousands of invoices as with a few.
 - **Offline and private.** Everything runs on your computer, with no server and no
   internet needed, and your data never leaves it.
+
+## Built for the keyboard
+
+Latte Books is made for people who enter a lot of entries. Your hands stay on the
+keyboard, from the first field of an invoice to the last row of a report:
+
+| Key | What it does |
+| --- | --- |
+| **F4 to F9** | Start a new entry: F8 a sales invoice, F9 a purchase invoice, F5 and F6 payments, F7 a journal entry, F4 a contra entry |
+| **Enter** | Go to the next field, and in a table, fill a row and start the next. Past the last field, Enter saves |
+| **Ctrl+S** | Save, or submit a saved entry |
+| **PageUp / PageDown** | Step to the newer or older entry, without going back to the list |
+| **Alt+G** | Go to any list, report or entry by typing its name |
+| **Alt+S** | Move through the sidebar with the arrows |
+| **Ctrl+R** | Repeat the narration of your last entry |
+| **Esc** | Back, asking first about unsaved changes |
+
+<p align="center">
+  <img src="docs/images/keyboard-entry.png" alt="A sales invoice in the Retro theme, made from the keyboard: F8, the customer typed and picked with Enter, and two item rows filled with Enter between fields" width="100%">
+</p>
+
+Lists and reports move with the arrows, dialogs answer to Y and N, and every button's
+tooltip names its key. You don't have to learn it all at once: press **Ctrl+/** anywhere
+to see every shortcut over the page you're on, or open **Keyboard Shortcuts** at the foot
+of the sidebar and search it, by what a key does or by the key.
+
+<p align="center">
+  <img src="docs/images/keyboard-shortcuts.png" alt="The Keyboard Shortcuts page: the eight keys to learn first in tiles on top, a search box, and every shortcut grouped by where it works" width="100%">
+</p>
+
+Every key, and how they fit together, is in the [keyboard guide](docs/KEYBOARD.md).
 
 ## Your accounts, with your AI assistant
 
@@ -165,6 +199,8 @@ once and stays for every company.
 - **Import** parties, items and documents from CSV files
 - **17 languages,** with community translations
 - **Four themes:** Default (light or dark), Retro, Geek and Ledger
+- **Keyboard-first:** function keys for new entries, Enter from field to field, keys for
+  every list, report and dialog, and a [keyboard guide](docs/KEYBOARD.md)
 
 ## Status
 
