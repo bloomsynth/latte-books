@@ -22,8 +22,9 @@ use latte_schema::FieldType;
 use crate::books::{self, Text as _, gray, white};
 use crate::i18n::t;
 use crate::session::Shared;
-use crate::widgets::{badge, error_message, page_header};
+use crate::widgets::{badge, error_message, key_hint, page_header};
 use crate::{Nav, Navigate};
+use latte_core::views::shortcuts::PMOD;
 
 pub struct ListPage {
     session: Shared,
@@ -489,6 +490,8 @@ impl Render for ListPage {
                 .child(
                     Button::new("export")
                         .label(t("Export"))
+                        .focusable()
+                        .tooltip(key_hint(t("Export"), &[PMOD, "E"]))
                         .on_click(cx.listener(|this, _, window, cx| this.open_export(window, cx))),
                 )
                 .child(self.filter.clone())
@@ -496,6 +499,8 @@ impl Render for ListPage {
                     Button::new("new")
                         .primary()
                         .icon("plus")
+                        .focusable()
+                        .tooltip(key_hint(t("New Entry"), &[PMOD, "N"]))
                         .on_click(cx.listener(|this, _, _, cx| this.new_doc(cx))),
                 ),
         );

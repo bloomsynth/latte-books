@@ -28,8 +28,14 @@ The 0.1.0-beta.4 section is the example to follow.
   Alt+F6 make debit and credit notes.
 - **Keyboard lists and reports.** Up and Down move through the rows, Enter opens one,
   PageUp and PageDown change the page and Ctrl+F opens the filters.
+- **Working period.** Alt+F2 sets the dates every report opens with, until the
+  company is closed.
+- **Repeat the last narration.** Ctrl+R in a text field, such as a journal entry's
+  remark, types in what the last entry of that type has there.
 - **More shortcuts.** Alt+G goes to any page, F3 changes the company file, F11 opens
-  Settings and F2 goes to an entry's date. Shortcuts in the sidebar lists them all.
+  Settings, F2 goes to an entry's or a report's dates and Ctrl+PageUp/PageDown change a
+  form's tab. Tab reaches the header buttons and form tabs, button tooltips show their
+  keys, and Ctrl+/ opens the Shortcuts window, which lists them all.
 
 ### Improvements
 

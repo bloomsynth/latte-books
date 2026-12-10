@@ -39,6 +39,7 @@ mod template_builder;
 mod theme;
 mod updater;
 mod widgets;
+mod working_period;
 
 use gpui_kit::*;
 use latte_core::Doc;

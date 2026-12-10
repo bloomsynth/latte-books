@@ -41,7 +41,8 @@ use crate::Navigate;
 use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker};
 use crate::link::{LinkInput, LinkOption, LinkPicked};
 use crate::session::Shared;
-use crate::widgets::{error_message, page_header};
+use crate::widgets::{error_message, key_hint, page_header};
+use latte_core::views::shortcuts::PMOD;
 
 enum FilterControl {
     Input(Entity<InputState>),
@@ -119,6 +120,14 @@ impl ReportPage {
         // `defaultFilters`: the filters the report was opened with.
         for (fieldname, value) in preset {
             report.set(fieldname, FilterValue::Text(value.clone()));
+        }
+        // The working period's dates (Alt+F2), where the report wasn't opened with its own.
+        {
+            let s = session.borrow();
+            if let Some(period) = s.working_period {
+                let keep: Vec<&str> = preset.iter().map(|(f, _)| f.as_str()).collect();
+                reports::apply_working_period(report.as_mut(), &s.fyo, period, &keep);
+            }
         }
         let mut page = Self {
             session,
@@ -885,11 +894,12 @@ impl ReportPage {
         true
     }
 
-    /// Ctrl+F: the first filter is focused.
-    fn focus_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// Ctrl+F: the first filter is focused; F2 (`dates`): the first date, the period's start.
+    fn focus_filters(&mut self, dates: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let handle = self
             .filters
             .iter()
+            .filter(|f| !dates || matches!(f.kind, FilterKind::Date))
             .find_map(|f| match self.controls.get(&f.fieldname) {
                 Some(FilterControl::Input(state)) => Some(state.focus_handle(cx)),
                 Some(FilterControl::Link(link)) => Some(link.read(cx).focus_handle(cx)),
@@ -1115,18 +1125,23 @@ impl Render for ReportPage {
                 .child(
                     div()
                         .relative()
-                        .child(Button::new("export").primary().label(t("Export")).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.menu = !this.menu;
-                                cx.notify();
-                            }),
-                        ))
+                        .child(
+                            Button::new("export")
+                                .primary()
+                                .label(t("Export"))
+                                .focusable()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.menu = !this.menu;
+                                    cx.notify();
+                                })),
+                        )
                         .children(menu),
                 )
                 .child(
                     Button::new("report-print-view")
                         .icon("printer")
-                        .tooltip(t("Open Report Print View"))
+                        .focusable()
+                        .tooltip(key_hint(t("Open Report Print View"), &[PMOD, "P"]))
                         .on_click(cx.listener(|this, _, _, cx| this.open_print_view(cx))),
                 ),
         );
@@ -1235,7 +1250,8 @@ impl Render for ReportPage {
             .text_color(gray(900))
             .track_focus(&self.focus)
             // Up and Down move through the rows, Enter opens a row's entry or folds a
-            // group, PageUp and PageDown change the page, Ctrl+F (⌘F) goes to the filters.
+            // group, PageUp and PageDown change the page, Ctrl+F (⌘F) goes to the filters
+            // and F2 to the period's dates.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
                 let pmod = k.modifiers.control || k.modifiers.platform;
@@ -1243,7 +1259,8 @@ impl Render for ReportPage {
                     return;
                 }
                 let handled = match k.key.as_str() {
-                    "f" if pmod && !k.modifiers.shift => this.focus_filters(window, cx),
+                    "f" if pmod && !k.modifiers.shift => this.focus_filters(false, window, cx),
+                    "f2" if !k.modifiers.modified() => this.focus_filters(true, window, cx),
                     _ if pmod || k.modifiers.alt => false,
                     "down" => {
                         this.move_highlight(true, cx);

@@ -198,6 +198,13 @@ impl Render for FilterDropdown {
             .cursor_pointer()
             .child(books::icon("filter", px(12.), gray(700)))
             .child(div().ml_1().child(label))
+            .tooltip(|window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new(crate::widgets::key_hint(
+                    t("Filter"),
+                    &[latte_core::views::shortcuts::PMOD, "F"],
+                ))
+                .build(window, cx)
+            })
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.open {
                     this.apply(cx);

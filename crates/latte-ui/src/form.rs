@@ -59,8 +59,9 @@ use crate::link::{
     LinkCreate, LinkDisableFilters, LinkInput, LinkOpened, LinkOption, LinkPicked, QuickViewData,
 };
 use crate::session::Shared;
-use crate::widgets::page_header_with;
+use crate::widgets::{key_hint, page_header_with};
 use crate::{Nav, Navigate};
+use latte_core::views::shortcuts::{ESC, PMOD};
 
 /// Where a control's value lives: a field of the document or a cell of a table row.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -281,6 +282,8 @@ pub struct FormPage {
     doc: Doc,
     tabs: Vec<Tab>,
     tab: usize,
+    /// The tab bar's tabs as tab stops, one per tab.
+    tab_focus: Vec<FocusHandle>,
     controls: HashMap<Key, Control>,
     /// An action's error, shown in a dialog titled by its kind (`handleErrorWithDialog`).
     error: Option<String>,
@@ -400,6 +403,7 @@ impl FormPage {
             doc,
             tabs: Vec::new(),
             tab: 0,
+            tab_focus: Vec::new(),
             controls: HashMap::new(),
             error: None,
             error_title: "Error",
@@ -3099,7 +3103,8 @@ impl FormPage {
             buttons.push(
                 Button::new("links")
                     .icon("link")
-                    .tooltip(t("View linked entries"))
+                    .focusable()
+                    .tooltip(key_hint(t("View linked entries"), &[PMOD, "L"]))
                     .on_click(cx.listener(|this, _, window, cx| {
                         if !matches!(this.side, Side::Links(..)) {
                             this.toggle_links(window, cx)
@@ -3112,7 +3117,8 @@ impl FormPage {
             buttons.push(
                 Button::new("print")
                     .icon("printer")
-                    .tooltip(t("Open Print View"))
+                    .focusable()
+                    .tooltip(key_hint(t("Open Print View"), &[PMOD, "P"]))
                     .on_click(cx.listener(|this, _, _, cx| this.open_print(cx)))
                     .into_any_element(),
             );
@@ -3124,6 +3130,7 @@ impl FormPage {
                 } else {
                     "maximize"
                 })
+                .focusable()
                 .tooltip(t("Toggle between form and full width"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.full_width = !this.full_width;
@@ -3142,6 +3149,8 @@ impl FormPage {
                 Button::new("save")
                     .primary()
                     .label(t("Save"))
+                    .focusable()
+                    .tooltip(key_hint(t("Save"), &[PMOD, "S"]))
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))
                     .into_any_element(),
             );
@@ -3150,6 +3159,8 @@ impl FormPage {
                 Button::new("submit")
                     .primary()
                     .label(t("Submit"))
+                    .focusable()
+                    .tooltip(key_hint(t("Submit"), &[PMOD, "S"]))
                     .on_click(cx.listener(|this, _, window, cx| this.ask_submit(window, cx)))
                     .into_any_element(),
             );
@@ -3298,6 +3309,7 @@ impl FormPage {
         let open = self.menu == Some(group);
         let id = SharedString::from(format!("menu-{group}"));
         let button = Button::new(id.clone())
+            .focusable()
             .map(|b| {
                 if group.is_empty() {
                     b.icon("more-horizontal")
@@ -4469,6 +4481,7 @@ impl FormPage {
                 Button::new("quick-save")
                     .primary()
                     .label(t("Save"))
+                    .tooltip(key_hint(t("Save"), &[PMOD, "S"]))
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             )
         } else if doc.can_submit() {
@@ -4476,6 +4489,7 @@ impl FormPage {
                 Button::new("quick-submit")
                     .primary()
                     .label(t("Submit"))
+                    .tooltip(key_hint(t("Submit"), &[PMOD, "S"]))
                     .on_click(cx.listener(|this, _, window, cx| this.ask_submit(window, cx))),
             )
         } else {
@@ -4490,6 +4504,7 @@ impl FormPage {
             .child(
                 Button::new("quick-close")
                     .icon("x")
+                    .tooltip(key_hint(t("Close"), &[ESC]))
                     .on_click(cx.listener(|this, _, window, cx| this.close_quick(window, cx))),
             )
             .children(action);
@@ -4935,6 +4950,66 @@ impl FormPage {
         })
     }
 
+    /// Ctrl+R in a text field: what the last entry of this type has there, such as its
+    /// remark or terms, typed in again.
+    fn repeat_text(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.doc.can_edit() {
+            return false;
+        }
+        let focused = self.controls.iter().find_map(|(key, control)| {
+            let Key::Field(fieldname) = key else {
+                return None;
+            };
+            let text_field = || {
+                self.doc.schema().field(fieldname).is_some_and(|f| {
+                    matches!(
+                        f.fieldtype,
+                        None | Some(FieldType::Data) | Some(FieldType::Text)
+                    ) && !f.read_only
+                })
+            };
+            match control {
+                Control::Text { state, .. } if state.focus_handle(cx).is_focused(window) => {
+                    Some((key.clone(), fieldname.clone(), None))
+                }
+                Control::Input { state, .. }
+                    if state.focus_handle(cx).is_focused(window) && text_field() =>
+                {
+                    Some((key.clone(), fieldname.clone(), Some(state.clone())))
+                }
+                _ => None,
+            }
+        });
+        let Some((key, fieldname, input)) = focused else {
+            return false;
+        };
+        let text = {
+            let s = self.session.borrow();
+            form_view::last_text(&s.fyo, &self.doc, &fieldname)
+        };
+        let text = match text {
+            Ok(Some(text)) => text,
+            Ok(None) => return true,
+            Err(e) => {
+                self.error = Some(e.to_string());
+                cx.notify();
+                return true;
+            }
+        };
+        match (input, self.controls.get(&key)) {
+            (Some(state), _) => state.update(cx, |input, cx| {
+                input.set_value(text.clone(), window, cx);
+                input.select_all(window, cx);
+            }),
+            (None, Some(Control::Text { state, .. })) => {
+                state.update(cx, |input, cx| input.set_value(text.clone(), window, cx))
+            }
+            _ => {}
+        }
+        self.set_value(&key, DocValue::Text(text), window, cx);
+        true
+    }
+
     /// Ctrl+Enter in a table cell: the row's form, if the table has one (`canEditRow`).
     fn open_focused_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.quick.is_some() {
@@ -5031,6 +5106,13 @@ impl FormPage {
                 }
                 true
             }
+            // Ctrl+R repeats the last entry's text in the focused field.
+            "r" if pmod && !k.modifiers.shift && !k.modifiers.alt && !self.embedded => {
+                if !self.repeat_text(window, cx) {
+                    return;
+                }
+                true
+            }
             // Ctrl+D removes the table row the focus is in.
             "d" if pmod && !k.modifiers.shift && !k.modifiers.alt && !self.embedded => {
                 if !self.remove_focused_row(window, cx) {
@@ -5116,6 +5198,27 @@ impl FormPage {
             }
             // On a saved entry: PageUp and PageDown open the one made before and after it,
             // Alt+2 copies it, Alt+X cancels it and Alt+D deletes it.
+            // Ctrl+PageUp and Ctrl+PageDown: the form's tab before or after.
+            "pageup" | "pagedown"
+                if k.modifiers.control
+                    && !k.modifiers.shift
+                    && !k.modifiers.alt
+                    && self.quick.is_none()
+                    && self.tabs.len() > 1 =>
+            {
+                let n = self.tabs.len();
+                self.tab = if k.key == "pagedown" {
+                    (self.tab + 1) % n
+                } else {
+                    (self.tab + n - 1) % n
+                };
+                self.refresh(window, cx);
+                let order = self.focus_order(cx);
+                if let Some(i) = order.iter().position(|stop| stop.focus.is_some()) {
+                    self.enter_stop(&order, i, window, cx);
+                }
+                true
+            }
             "pageup" | "pagedown"
                 if !k.modifiers.modified()
                     && self.quick.is_none()
@@ -5189,7 +5292,12 @@ impl Render for FormPage {
                 .into_any_element();
         }
 
-        // `CommonForm.vue`'s tab bar, at the foot of the form.
+        // `CommonForm.vue`'s tab bar, at the foot of the form. Each tab is a tab stop that
+        // Space or Enter opens.
+        while self.tab_focus.len() < tabs.len() {
+            self.tab_focus.push(cx.focus_handle().tab_stop(true));
+        }
+        let tab_focus = self.tab_focus.clone();
         let tab_bar = (tabs.len() > 1).then(|| {
             div()
                 .h_flex()
@@ -5205,6 +5313,8 @@ impl Render for FormPage {
                     let active = i == self.tab;
                     div()
                         .id(("tab", i))
+                        .track_focus(&tab_focus[i])
+                        .focus(|s| s.text_color(gray(900)).underline())
                         .text_12()
                         .cursor_pointer()
                         .when(active, |d| {
