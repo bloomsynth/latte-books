@@ -14,6 +14,10 @@ impl Drop for TempFile {
 }
 
 fn company() -> TempFile {
+    // India's module, which latte-mcp's main installs, adds Party's gstType and the rest.
+    // Every test installs it before its company is made: installed by another test part
+    // way through, the file would lack columns its schemas then have.
+    latte_regional::install();
     let path = std::env::temp_dir().join(format!(
         "latte mcp {} {}.books.db",
         std::process::id(),
@@ -210,8 +214,7 @@ fn an_assistant_invoices_a_customer() {
 
 #[test]
 fn an_assistant_has_the_gst_returns_only_with_a_gstin() {
-    // The GST returns are India's, from its module, which latte-mcp's main installs.
-    latte_regional::install();
+    // The GST returns are India's, from its module, which `company` installs.
     let file = company();
     let reports = |server: &mut Server| -> Vec<String> {
         ok(server, "list_reports", json!({}))
