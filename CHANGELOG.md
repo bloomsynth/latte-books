@@ -46,7 +46,9 @@ The 0.1.0-beta.4 section is the example to follow.
 ### Improvements
 
 - **A tidier Quick Search.** Ctrl+K and Alt+G offer the lists in the sidebar, not every
-  kind of record the app keeps, such as those of features that are turned off.
+  kind of record the app keeps, such as those of features that are turned off. Lists,
+  new entries and reports come first, and entries are found by their own name or party,
+  so "sales" no longer lists every sales invoice.
 - **Pick a theme when you start.** Setting up a new company now lets you choose the
   theme, and shows it at once.
 

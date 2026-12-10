@@ -196,14 +196,13 @@ impl Searcher {
     }
 
     /// `search(input)`: the recent items while the input is empty or starts with "#" or
-    /// "recent", then Docs by keyword priority, then the non-doc items, each sorted by
-    /// fuzzy distance; with an empty input no Docs show (as Books).
+    /// "recent", then the lists, new entries, reports and pages, then Docs by keyword
+    /// priority, each sorted by fuzzy distance; with an empty input no Docs show (as
+    /// Books). Books puts Docs of priority above 0 first, so "sales" filled the window
+    /// with invoices and hid the Sales Invoices list.
     pub fn search(&self, input: &str) -> Vec<SearchItem> {
         let grouped = self.grouped_keywords();
         let mut keys: Vec<i64> = grouped.keys().copied().collect();
-        if !keys.contains(&0) {
-            keys.push(0);
-        }
         keys.sort_by(|a, b| b.cmp(a));
 
         let mut items = Vec::new();
@@ -213,12 +212,10 @@ impl Searcher {
         if show_recent && self.group_on(SearchGroup::Recent) {
             items.extend(self.recent_items(&recent_search_term(input)));
         }
+        self.push_non_doc_search_items(&mut items, input);
         for key in keys {
             if let Some(keywords) = grouped.get(&key) {
                 self.push_doc_search_items(keywords, &mut items, input);
-            }
-            if key == 0 {
-                self.push_non_doc_search_items(&mut items, input);
             }
         }
         items
@@ -635,12 +632,10 @@ impl Searcher {
             return;
         }
         let matches = keywords.iter().filter_map(|keyword| {
-            // `_getValueListFromKeyword`: the values and the schema's name.
-            let values = keyword
-                .values
-                .iter()
-                .map(String::as_str)
-                .chain([keyword.schema_name.as_str()]);
+            // `_getValueListFromKeyword`, without the schema's name: an entry is found by
+            // its own values (name, party), not by its type, which "sales" would match in
+            // every sales invoice.
+            let values = keyword.values.iter().map(String::as_str);
             match_and_distance(input, values).map(|d| (self.doc_search_item(keyword), d))
         });
         items.extend(sorted(matches));
@@ -1040,6 +1035,11 @@ mod tests {
         assert_eq!(party.schema_label.as_deref(), Some("Party"));
         // The role's option label.
         assert_eq!(party.more, ["", "Customer"]);
+
+        // A type's name finds its list first, and not every entry of the type.
+        let items = searcher.search("sales");
+        assert_eq!(items[0].group, SearchGroup::List, "{:?}", items[0]);
+        assert!(!items.iter().any(|i| i.label == invoice_name), "{items:?}");
 
         // An invoice row (priority -150) comes after the non-doc items and opens the
         // invoice.
