@@ -326,7 +326,8 @@ impl Desk {
                 Route::Report(name) => match ReportPage::build(&session, &name) {
                     Some(report) => {
                         let page = cx.new(|cx| ReportPage::new(session, report, &[], window, cx));
-                        self.watch(page, window, cx);
+                        self.watch(page.clone(), window, cx);
+                        self.page_focus = Some(page.focus_handle(cx));
                         Ok(())
                     }
                     None => {
@@ -342,7 +343,8 @@ impl Desk {
                     Some(report) => {
                         let page =
                             cx.new(|cx| ReportPage::new(session, report, &filters, window, cx));
-                        self.watch(page, window, cx);
+                        self.watch(page.clone(), window, cx);
+                        self.page_focus = Some(page.focus_handle(cx));
                         Ok(())
                     }
                     None => {

@@ -76,6 +76,8 @@ pub struct ReportPage {
     columns_scroll: ScrollHandle,
     /// Where the rows are scrolled to.
     rows_scroll: UniformListScrollHandle,
+    /// The row Up and Down have moved to, among the rows shown.
+    highlighted: Option<usize>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -84,6 +86,12 @@ pub struct ReportPage {
 const WCONST: f32 = 128.;
 
 impl EventEmitter<Navigate> for ReportPage {}
+
+impl Focusable for ReportPage {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
 
 fn filter_text(value: &FilterValue) -> String {
     match value {
@@ -130,6 +138,7 @@ impl ReportPage {
             date_typed: None,
             columns_scroll: ScrollHandle::new(),
             rows_scroll: UniformListScrollHandle::new(),
+            highlighted: None,
             focus: cx.focus_handle(),
             _subscriptions: Vec::new(),
         };
@@ -337,6 +346,7 @@ impl ReportPage {
                 self.rows = rows;
                 self.folded.clear();
                 self.page = 1;
+                self.highlighted = None;
                 self.error = None;
             }
             Err(e) => self.error = Some(e.to_string()),
@@ -804,6 +814,96 @@ impl ReportPage {
         rows
     }
 
+    /// Up and Down: the highlight moves a row, and the row comes into view.
+    fn move_highlight(&mut self, down: bool, cx: &mut Context<Self>) {
+        let len = self.visible_rows().len();
+        if len == 0 {
+            return;
+        }
+        let next = match (self.highlighted, down) {
+            (None, _) => 0,
+            (Some(i), true) => (i + 1).min(len - 1),
+            (Some(i), false) => i.saturating_sub(1),
+        };
+        self.highlighted = Some(next);
+        self.rows_scroll
+            .scroll_to_item(next, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    /// Enter on the highlighted row: a group folds or unfolds, and a row of an entry
+    /// (a ledger's Ref. Type and Ref. Name) opens that entry.
+    fn open_highlighted(&mut self, cx: &mut Context<Self>) -> bool {
+        let rows = self.visible_rows();
+        let Some((i, row)) = self.highlighted.and_then(|h| rows.get(h)) else {
+            return false;
+        };
+        if row.is_group {
+            if !self.folded.remove(i) {
+                self.folded.insert(*i);
+            }
+            cx.notify();
+            return true;
+        }
+        let raw = |fieldname: &str| {
+            let c = self.columns.iter().position(|c| c.fieldname == fieldname)?;
+            match &row.cells.get(c)?.raw_value {
+                latte_core::reports::RawValue::Text(text) if !text.is_empty() => Some(text.clone()),
+                _ => None,
+            }
+        };
+        let (Some(schema), Some(name)) = (raw("referenceType"), raw("referenceName")) else {
+            return false;
+        };
+        cx.emit(Navigate(crate::Nav::Route(
+            latte_core::views::sidebar::Route::Form {
+                schema,
+                name: Some(name),
+            },
+        )));
+        true
+    }
+
+    /// PageUp and PageDown: the page before or after, from its first row.
+    fn turn_page(&mut self, next: bool, cx: &mut Context<Self>) -> bool {
+        if !self.paginated() {
+            return false;
+        }
+        let pages = self.rows.len().div_ceil(self.count.max(1)).max(1);
+        let page = if next {
+            (self.page + 1).min(pages)
+        } else {
+            self.page.saturating_sub(1).max(1)
+        };
+        if page == self.page {
+            return true;
+        }
+        self.page = page;
+        self.highlighted = Some(0);
+        self.rows_scroll.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+        true
+    }
+
+    /// Ctrl+F: the first filter is focused.
+    fn focus_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let handle = self
+            .filters
+            .iter()
+            .find_map(|f| match self.controls.get(&f.fieldname) {
+                Some(FilterControl::Input(state)) => Some(state.focus_handle(cx)),
+                Some(FilterControl::Link(link)) => Some(link.read(cx).focus_handle(cx)),
+                _ => None,
+            });
+        match handle {
+            Some(handle) => {
+                handle.focus(window, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// `/report-print/<name>`: the Print View of the report as shown.
     fn open_print_view(&mut self, cx: &mut Context<Self>) {
         cx.set_global(crate::report_print::LastReport(
@@ -868,6 +968,7 @@ impl ReportPage {
                         arrow("report-page-back", "chevron-left", page > 1).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 this.page = page.saturating_sub(1).max(1);
+                                this.highlighted = None;
                                 cx.notify();
                             },
                         )),
@@ -886,6 +987,7 @@ impl ReportPage {
                         arrow("report-page-next", "chevron-right", page < pages).on_click(
                             cx.listener(move |this, _, _, cx| {
                                 this.page = (page + 1).min(pages);
+                                this.highlighted = None;
                                 cx.notify();
                             }),
                         ),
@@ -915,6 +1017,7 @@ impl ReportPage {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.count = size;
                                     this.page = 1;
+                                    this.highlighted = None;
                                     cx.notify();
                                 }))
                         })),
@@ -1055,6 +1158,7 @@ impl Render for ReportPage {
         let rows = self.visible_rows();
         let count = rows.len();
         let precision = self.session.borrow().formatter.display_precision;
+        let highlighted = self.highlighted;
         let body = uniform_list(
             "report-rows",
             rows.len(),
@@ -1073,6 +1177,7 @@ impl Render for ReportPage {
                             .px_4()
                             .text_13()
                             .when(r + 1 < count, |d| d.border_b_1().border_color(gray(200)))
+                            .when(highlighted == Some(r), |d| d.bg(gray(100)))
                             .when(is_group, |d| {
                                 d.cursor_pointer()
                                     .hover(|d| d.bg(books::row_highlight(gray(50))))
@@ -1129,6 +1234,34 @@ impl Render for ReportPage {
             .size_full()
             .text_color(gray(900))
             .track_focus(&self.focus)
+            // Up and Down move through the rows, Enter opens a row's entry or folds a
+            // group, PageUp and PageDown change the page, Ctrl+F (⌘F) goes to the filters.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let k = &event.keystroke;
+                let pmod = k.modifiers.control || k.modifiers.platform;
+                if crate::desk::typing(window) || this.picker.is_some() || this.menu {
+                    return;
+                }
+                let handled = match k.key.as_str() {
+                    "f" if pmod && !k.modifiers.shift => this.focus_filters(window, cx),
+                    _ if pmod || k.modifiers.alt => false,
+                    "down" => {
+                        this.move_highlight(true, cx);
+                        true
+                    }
+                    "up" => {
+                        this.move_highlight(false, cx);
+                        true
+                    }
+                    "enter" => this.open_highlighted(cx),
+                    "pagedown" => this.turn_page(true, cx),
+                    "pageup" => this.turn_page(false, cx),
+                    _ => false,
+                };
+                if handled {
+                    cx.stop_propagation();
+                }
+            }))
             .child(header)
             .children(self.error.clone().map(|e| error_message(e, cx)))
             .when(!self.filters.is_empty(), |d| {

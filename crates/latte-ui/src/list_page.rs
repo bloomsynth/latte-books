@@ -48,6 +48,9 @@ pub struct ListPage {
     page: usize,
     count: usize,
     error: Option<String>,
+    /// The row Enter opens, on the page shown; Up and Down move it.
+    highlighted: Option<usize>,
+    list_scroll: UniformListScrollHandle,
     _subscription: Subscription,
 }
 
@@ -95,6 +98,8 @@ impl ListPage {
             page: 1,
             count: COUNTS[0] as usize,
             error: None,
+            highlighted: None,
+            list_scroll: UniformListScrollHandle::new(),
             _subscription: subscription,
         };
         page.load(cx);
@@ -333,7 +338,47 @@ impl ListPage {
 
     fn set_page(&mut self, page: usize, cx: &mut Context<Self>) {
         self.page = page.clamp(1, self.page_count().max(1));
+        self.highlighted = None;
         cx.notify();
+    }
+
+    /// The rows on the page shown, as indexes into `rows`.
+    fn page_rows(&self) -> std::ops::Range<usize> {
+        let start = ((self.page - 1) * self.count).min(self.rows.len());
+        start..(start + self.count).min(self.rows.len())
+    }
+
+    /// Up and Down: the highlight moves a row, within the page.
+    fn move_highlight(&mut self, down: bool, cx: &mut Context<Self>) {
+        let len = self.page_rows().len();
+        if len == 0 {
+            return;
+        }
+        let next = match (self.highlighted, down) {
+            (None, _) => 0,
+            (Some(i), true) => (i + 1).min(len - 1),
+            (Some(i), false) => i.saturating_sub(1),
+        };
+        self.highlighted = Some(next);
+        self.list_scroll
+            .scroll_to_item(next, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    /// Enter: the highlighted row's entry opens.
+    fn open_highlighted(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(row) = self
+            .highlighted
+            .and_then(|i| self.rows.get(self.page_rows().start + i))
+        else {
+            return false;
+        };
+        let route = Route::Form {
+            schema: self.schema.clone(),
+            name: Some(row.name.clone()),
+        };
+        cx.emit(Navigate(Nav::Route(route)));
+        true
     }
 
     /// `Paginator.vue`: the rows shown, the page, and the page sizes.
@@ -511,6 +556,7 @@ impl Render for ListPage {
             let rows: Vec<ListRow> = self.rows[start..end].to_vec();
             let selected = self.selected.clone();
             let schema = self.schema.clone();
+            let highlighted = self.highlighted;
             // `hover:bg-gray-50 dark:hover:bg-gray-850`.
             let hover = books::row_highlight(books::pick(gray(50), books::raw_gray(850)));
             uniform_list(
@@ -533,6 +579,7 @@ impl Render for ListPage {
                                 .h_12()
                                 .border_b_1()
                                 .border_color(gray(200))
+                                .when(highlighted == Some(i), |d| d.bg(gray(100)))
                                 .hover(|d| d.bg(hover))
                                 .map(|d| {
                                     if selecting {
@@ -596,6 +643,7 @@ impl Render for ListPage {
                         .collect()
                 }),
             )
+            .track_scroll(&self.list_scroll)
             .flex_1()
             .into_any_element()
         };
@@ -606,14 +654,39 @@ impl Render for ListPage {
             .text_13()
             .track_focus(&self.focus)
             // `ListView.vue`'s shortcuts: Ctrl+N (⌘N) a new entry, Ctrl+E (⌘E) Export.
+            // Latte's own: Up and Down move through the rows and Enter opens one,
+            // PageUp and PageDown change the page, Ctrl+F (⌘F) opens the filters.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let k = &event.keystroke;
-                if !(k.modifiers.control || k.modifiers.platform) || k.modifiers.shift {
+                let pmod = k.modifiers.control || k.modifiers.platform;
+                if crate::desk::typing(window) || this.export.is_some() {
                     return;
                 }
                 match k.key.as_str() {
-                    "n" => this.new_doc(cx),
-                    "e" if this.export.is_none() => this.open_export(window, cx),
+                    "n" if pmod && !k.modifiers.shift => this.new_doc(cx),
+                    "e" if pmod && !k.modifiers.shift => this.open_export(window, cx),
+                    "f" if pmod && !k.modifiers.shift => {
+                        this.filter
+                            .update(cx, |filter, cx| filter.open_from_keyboard(window, cx));
+                    }
+                    "down" | "up" if !k.modifiers.modified() => {
+                        this.move_highlight(k.key == "down", cx)
+                    }
+                    "enter" if !k.modifiers.modified() => {
+                        if !this.open_highlighted(cx) {
+                            return;
+                        }
+                    }
+                    "pagedown" | "pageup" if !k.modifiers.modified() => {
+                        let page = if k.key == "pagedown" {
+                            this.page + 1
+                        } else {
+                            this.page.saturating_sub(1)
+                        };
+                        this.set_page(page, cx);
+                        this.highlighted = Some(0);
+                        this.list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                    }
                     _ => return,
                 }
                 cx.stop_propagation();
