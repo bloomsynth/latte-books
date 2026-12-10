@@ -5,6 +5,9 @@
 //!   Books' repository.
 //! - A file's × takes it off the list and leaves it on the disk. Books deletes the file.
 //! - Changing the language rebuilds the screen; Books reloads the window.
+//! - It works from the keyboard: Up and Down (or Tab) move a highlight over the actions
+//!   and the recent files, Enter opens the highlighted one, a file's number opens it, and
+//!   Esc goes back to the company F3 left.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -27,8 +30,22 @@ pub enum Selected {
     New,
 }
 
+/// What Enter can open: an action of the card, or a recent file by its place in the list.
+#[derive(Clone, Copy, PartialEq)]
+enum Item {
+    New,
+    Existing,
+    Demo,
+    File(usize),
+}
+
 pub struct Selector {
     files: Vec<RecentFile>,
+    /// The item Enter opens: the first recent file when the screen opens, else New Company.
+    highlighted: Item,
+    /// The company F3 left, which Esc opens again.
+    pub back: Option<PathBuf>,
+    focus: FocusHandle,
     error: Option<String>,
     language: Entity<LinkInput>,
     /// `creatingDemo`, with `creationMessage` (untranslated) and `creationPercent`.
@@ -59,13 +76,98 @@ impl Selector {
                 cx.notify();
             },
         );
+        let files = session::recent_files();
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
         Self {
-            files: session::recent_files(),
+            highlighted: if files.is_empty() {
+                Item::New
+            } else {
+                Item::File(0)
+            },
+            back: None,
+            focus,
+            files,
             error,
             language,
             creating_demo: None,
             _subscription: subscription,
         }
+    }
+
+    /// The items in the order they are shown; Create Demo is at the top without recent
+    /// files and at the foot with them, and gone while a demo is made.
+    fn items(&self) -> Vec<Item> {
+        let demo = self.creating_demo.is_none();
+        let mut items = vec![Item::New, Item::Existing];
+        if self.files.is_empty() && demo {
+            items.push(Item::Demo);
+        }
+        items.extend((0..self.files.len()).map(Item::File));
+        if !self.files.is_empty() && demo {
+            items.push(Item::Demo);
+        }
+        items
+    }
+
+    /// Up and Down, Tab and Shift+Tab: the highlight moves one item, round the ends.
+    fn move_highlight(&mut self, down: bool, cx: &mut Context<Self>) {
+        let items = self.items();
+        let at = items
+            .iter()
+            .position(|i| *i == self.highlighted)
+            .unwrap_or(0);
+        let len = items.len();
+        self.highlighted = items[if down {
+            (at + 1) % len
+        } else {
+            (at + len - 1) % len
+        }];
+        cx.notify();
+    }
+
+    fn activate(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+        match item {
+            Item::New => cx.emit(Selected::New),
+            Item::Existing => self.open_existing(window, cx),
+            Item::Demo => self.create_demo(window, cx),
+            Item::File(i) => {
+                if let Some(file) = self.files.get(i) {
+                    cx.emit(Selected::Open(file.path.clone()));
+                }
+            }
+        }
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &event.keystroke;
+        let m = &k.modifiers;
+        if self.creating_demo.is_some()
+            || self.error.is_some()
+            || crate::desk::typing(window)
+            || m.control
+            || m.alt
+            || m.platform
+        {
+            return;
+        }
+        match k.key.as_str() {
+            "down" | "up" if !m.shift => self.move_highlight(k.key == "down", cx),
+            "tab" => self.move_highlight(!m.shift, cx),
+            "enter" if !m.shift => self.activate(self.highlighted, window, cx),
+            "escape" => match self.back.clone() {
+                Some(path) => cx.emit(Selected::Open(path)),
+                None => return,
+            },
+            // The number a recent file is shown with.
+            key => match key.parse::<usize>() {
+                Ok(n) if (1..=9).contains(&n) && n <= self.files.len() && !m.shift => {
+                    self.activate(Item::File(n - 1), window, cx)
+                }
+                _ => return,
+            },
+        }
+        cx.stop_propagation();
     }
 
     fn open_existing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,6 +296,7 @@ impl Selector {
             .map(relative_time)
             .unwrap_or_default();
         let shown_path = truncate_path(&file.path.display().to_string());
+        let highlighted = self.highlighted == Item::File(i);
         div()
             .id(("file", i))
             .h_flex()
@@ -201,7 +304,8 @@ impl Selector {
             .px_4()
             .gap_4()
             .cursor_pointer()
-            .hover(|d| d.bg(gray(50)))
+            .when(highlighted, |d| d.bg(gray(100)))
+            .when(!highlighted, |d| d.hover(|d| d.bg(gray(50))))
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(Selected::Open(path.clone()))))
             .child(
                 div()
@@ -265,6 +369,9 @@ impl Selector {
                         cx.stop_propagation();
                         session::forget_file(&forget);
                         this.files = session::recent_files();
+                        if matches!(this.highlighted, Item::File(i) if i >= this.files.len()) {
+                            this.highlighted = Item::New;
+                        }
                         cx.notify();
                     })),
             )
@@ -314,13 +421,15 @@ fn action_icon(color: &str, icon: &str, size: f32) -> Div {
 impl Render for Selector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let busy = self.creating_demo.is_some();
-        let action = |id: &'static str, icon: Div, title: &str, detail: &str| {
+        let highlighted = self.highlighted;
+        let action = |id: &'static str, item: Item, icon: Div, title: &str, detail: &str| {
             div()
                 .id(id)
                 .h_flex()
                 .h_16()
                 .px_4()
                 .gap_4()
+                .when(highlighted == item, |d| d.bg(gray(100)))
                 .when(!busy, |d| d.cursor_pointer().hover(|d| d.bg(gray(50))))
                 .child(icon)
                 .child(
@@ -341,6 +450,8 @@ impl Render for Selector {
         let hr = || div().w_full().h(px(1.)).flex_none().bg(gray(200));
         div()
             .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
             .h_flex()
             .justify_center()
             .bg(gray(25))
@@ -375,6 +486,7 @@ impl Render for Selector {
                     .child(
                         action(
                             "new-company",
+                            Item::New,
                             action_icon("blue", "plus", 20.),
                             "New Company",
                             "Create a new company and store it on your computer",
@@ -384,6 +496,7 @@ impl Render for Selector {
                     .child(
                         action(
                             "existing-company",
+                            Item::Existing,
                             action_icon("green", "upload", 16.),
                             "Existing Company",
                             "Load an existing company from your computer",
@@ -396,6 +509,7 @@ impl Render for Selector {
                         d.child(
                             action(
                                 "create-demo",
+                                Item::Demo,
                                 action_icon("pink", "monitor", 16.),
                                 "Create Demo",
                                 "Create a demo company to try out Latte Books",
@@ -440,6 +554,7 @@ impl Render for Selector {
                                         .px_4()
                                         .rounded(books::radius())
                                         .bg(gray(100))
+                                        .when(highlighted == Item::Demo, |d| d.bg(gray(200)))
                                         .when(!busy, |d| {
                                             d.cursor_pointer().hover(|d| d.bg(gray(200)))
                                         })
