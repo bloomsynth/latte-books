@@ -97,6 +97,9 @@ pub struct SettingsPage {
     error: Option<String>,
     /// Whether System's Advanced section is unfolded; it starts folded.
     advanced_open: bool,
+    /// On Appearance, what the keys act on: the theme cards (Left and Right pick one) or,
+    /// with `true`, Dark Mode (Space or Enter turns it on or off). Tab moves between them.
+    on_dark_mode: bool,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -118,6 +121,7 @@ impl SettingsPage {
             forms: HashMap::new(),
             error: None,
             advanced_open: false,
+            on_dark_mode: false,
             focus: cx.focus_handle(),
             _subscriptions: Vec::new(),
         };
@@ -187,6 +191,9 @@ impl SettingsPage {
         };
         self.tab = id;
         if id == APPEARANCE {
+            // Appearance has no form to hold the focus: Settings keeps it, for its keys.
+            self.on_dark_mode = false;
+            self.focus.focus(window, cx);
             cx.notify();
             return;
         }
@@ -321,6 +328,13 @@ impl SettingsPage {
             .v_flex()
             .p_4()
             .gap_2()
+            .border_1()
+            .rounded(books::radius_lg())
+            .border_color(if self.on_dark_mode {
+                transparent_black()
+            } else {
+                gray(500)
+            })
             .child(
                 div()
                     .text_13()
@@ -347,6 +361,14 @@ impl SettingsPage {
                     .id("dark-mode")
                     .h_flex()
                     .gap_2()
+                    .p_1()
+                    .rounded(books::radius())
+                    .border_1()
+                    .border_color(if self.on_dark_mode {
+                        gray(500)
+                    } else {
+                        transparent_black()
+                    })
                     .cursor_pointer()
                     .child(crate::widgets::check_box(on))
                     .child(div().text_13().text_color(gray(800)).child(t("Dark Mode")))
@@ -359,6 +381,38 @@ impl SettingsPage {
             } else {
                 "Used by the Default theme. The other themes keep their own colours."
             })))
+    }
+
+    /// Appearance's keys: Tab (or Shift+Tab) moves between the themes and Dark Mode, Left
+    /// and Right pick the theme before or after, Space and Enter turn Dark Mode on or off.
+    fn appearance_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match key {
+            "tab" => {
+                self.on_dark_mode = !self.on_dark_mode;
+                cx.notify();
+            }
+            "left" | "right" | "up" | "down" if !self.on_dark_mode => {
+                let all = theme::ThemeId::ALL;
+                let at = all
+                    .iter()
+                    .position(|id| *id == theme::current())
+                    .unwrap_or(0);
+                let n = all.len();
+                let next = if matches!(key, "right" | "down") {
+                    (at + 1) % n
+                } else {
+                    (at + n - 1) % n
+                };
+                theme::choose(all[next], cx);
+                cx.notify();
+            }
+            "space" | "enter" if self.on_dark_mode => {
+                let on = self.session.borrow().dark_mode();
+                self.set_dark_mode(!on, window, cx);
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn set_dark_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -690,6 +744,13 @@ impl Render for SettingsPage {
                         };
                         this.show(tabs[next].id, window, cx);
                     }
+                    cx.stop_propagation();
+                } else if this.tab == APPEARANCE
+                    && !m.control
+                    && !m.alt
+                    && !m.platform
+                    && this.appearance_key(&k.key, window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))

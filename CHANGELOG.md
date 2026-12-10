@@ -37,7 +37,8 @@ The 0.1.0-beta.4 section is the example to follow.
   remark, types in what the last entry of that type has there.
 - **More shortcuts.** Alt+G goes to any page, F3 changes the company file (pick one
   with the arrows and Enter, or Esc to stay), F11 opens Settings, F2 goes to an entry's
-  or a report's dates and Ctrl+PageUp/PageDown change a form's or Settings' tab. Tab
+  or a report's dates and Ctrl+PageUp/PageDown change a form's or Settings' tab. In
+  Appearance, the arrows pick a theme and Space turns Dark Mode on or off. Tab
   reaches the header buttons and form tabs, button tooltips show their
   keys, and Ctrl+/ opens the Shortcuts window, which lists them all.
 
