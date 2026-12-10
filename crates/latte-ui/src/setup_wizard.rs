@@ -8,6 +8,7 @@
 //! - Dates are typed as YYYY-MM-DD.
 //! - When a file of that name exists, a new file with the time in its name is made. Books
 //!   asks whether to overwrite the existing file.
+//! - A Theme section picks the app's theme, as Settings' Appearance tab does.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -466,13 +467,14 @@ impl Render for SetupWizard {
             .size_full()
             .h_flex()
             .justify_center()
+            .py_4()
             .bg(gray(25))
             .child(
                 div()
                     .v_flex()
                     .w(books::W_FORM)
+                    .max_h_full()
                     .mx_4()
-                    .mb_4()
                     .bg(white())
                     .border_1()
                     .border_color(gray(200))
@@ -493,9 +495,38 @@ impl Render for SetupWizard {
                             .child(t("Set up your organization")),
                     )
                     .children(self.error.clone().map(|e| error_message(e, cx)))
-                    .child(section(None, default, true))
-                    .child(section(Some("Locale"), locale, false))
-                    .child(section(Some("Accounting"), accounting, false))
+                    // The sections scroll when the window is too short for them, between
+                    // the title and the buttons.
+                    .child(
+                        div()
+                            .id("setup-scroll")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .child(section(None, default, true))
+                            .child(section(Some("Locale"), locale, false))
+                            .child(section(Some("Accounting"), accounting, false))
+                    // Not in Books: the app's theme (`crate::theme`), used as soon as it is
+                    // picked, so a new user sees it before they finish.
+                    .child(
+                        div()
+                            .v_flex()
+                            .p_4()
+                            .border_t_1()
+                            .border_color(gray(200))
+                            .child(
+                                div()
+                                    .mb_1()
+                                    .text_13()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(t("Theme")),
+                            )
+                            .child(div().mb_4().text_12().text_color(gray(600)).child(t(
+                                "How Latte Books looks. You can change it later in Settings, Appearance.",
+                            )))
+                            .child(crate::theme::cards()),
+                            ),
+                    )
                     .child(
                         div()
                             .h_flex()
