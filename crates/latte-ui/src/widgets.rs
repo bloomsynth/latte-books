@@ -26,6 +26,8 @@ pub struct Button {
     background: bool,
     disabled: bool,
     tooltip: Option<SharedString>,
+    /// A tab stop of its own, which Space and Enter press.
+    focusable: bool,
     on_click: Option<ClickHandler>,
     style: StyleRefinement,
 }
@@ -40,6 +42,7 @@ impl Button {
             background: true,
             disabled: false,
             tooltip: None,
+            focusable: false,
             on_click: None,
             style: StyleRefinement::default(),
         }
@@ -88,6 +91,13 @@ impl Button {
         self
     }
 
+    /// Reachable with Tab, outlined while focused; Space and Enter press it. Only for
+    /// buttons outside dialogs, whose Enter is the dialog's own.
+    pub fn focusable(mut self) -> Self {
+        self.focusable = true;
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -104,7 +114,17 @@ impl Styled for Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = (self.focusable && !self.disabled).then(|| {
+            window
+                .use_keyed_state(
+                    SharedString::from(format!("button-focus-{}", self.id)),
+                    cx,
+                    |_, cx| cx.focus_handle().tab_stop(true),
+                )
+                .read(cx)
+                .clone()
+        });
         let icon_only = self.icon.is_some() && self.label.is_none();
         // `bg-black text-white dark:bg-gray-300 dark:text-black`, or
         // `bg-gray-200 text-gray-700 dark:bg-gray-900 dark:text-gray-200`.
@@ -142,6 +162,12 @@ impl RenderOnce for Button {
             .when(!self.disabled && !self.background, |d| {
                 d.hover(|s| s.text_color(gray(900)))
             })
+            .when_some(focus, |d, focus| {
+                d.track_focus(&focus)
+                    .border_1()
+                    .border_color(transparent_black())
+                    .focus(|s| s.border_color(gray(500)))
+            })
             .children(self.icon.map(|name| books::icon(name, px(16.), fg)))
             .children(self.label);
         *button.style() = {
@@ -158,6 +184,18 @@ impl RenderOnce for Button {
         }
         button
     }
+}
+
+/// A tooltip with the shortcut that does the same, as "Save (Ctrl+S)" or "Save (⌘S)":
+/// `keys` named as the Shortcuts window names them.
+pub fn key_hint(text: impl Into<SharedString>, keys: &[&'static str]) -> SharedString {
+    let mac = cfg!(target_os = "macos");
+    let keys: Vec<&str> = keys
+        .iter()
+        .map(|k| latte_core::views::shortcuts::key_label(k, mac))
+        .collect();
+    let joined = if mac { keys.concat() } else { keys.join("+") };
+    format!("{} ({joined})", text.into()).into()
 }
 
 /// A page's header row (`PageHeader.vue`): 64px high, Back and Forward
@@ -252,6 +290,13 @@ fn nav_group(cx: &App) -> Div {
         .rounded_l(books::radius_md())
         .cursor_pointer()
         .child(books::icon("search", px(16.), gray(700)))
+        .tooltip(|window, cx| {
+            Tooltip::new(key_hint(
+                crate::i18n::t("Search"),
+                &[latte_core::views::shortcuts::PMOD, "K"],
+            ))
+            .build(window, cx)
+        })
         .on_click(|_, window, cx| {
             if let Some(desk) = cx
                 .try_global::<crate::desk::NavState>()
@@ -268,6 +313,13 @@ fn nav_group(cx: &App) -> Div {
         .child(search)
         .child(
             link("nav-back", "chevron-left", can_back, true)
+                .tooltip(|window, cx| {
+                    Tooltip::new(key_hint(
+                        crate::i18n::t("Back"),
+                        &[latte_core::views::shortcuts::ESC],
+                    ))
+                    .build(window, cx)
+                })
                 .border_l_1()
                 .border_r_1()
                 .border_color(books::pick(white(), books::raw_gray(850))),

@@ -41,7 +41,8 @@ use crate::Navigate;
 use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker};
 use crate::link::{LinkInput, LinkOption, LinkPicked};
 use crate::session::Shared;
-use crate::widgets::{error_message, page_header};
+use crate::widgets::{error_message, key_hint, page_header};
+use latte_core::views::shortcuts::PMOD;
 
 enum FilterControl {
     Input(Entity<InputState>),
@@ -1124,18 +1125,23 @@ impl Render for ReportPage {
                 .child(
                     div()
                         .relative()
-                        .child(Button::new("export").primary().label(t("Export")).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.menu = !this.menu;
-                                cx.notify();
-                            }),
-                        ))
+                        .child(
+                            Button::new("export")
+                                .primary()
+                                .label(t("Export"))
+                                .focusable()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.menu = !this.menu;
+                                    cx.notify();
+                                })),
+                        )
                         .children(menu),
                 )
                 .child(
                     Button::new("report-print-view")
                         .icon("printer")
-                        .tooltip(t("Open Report Print View"))
+                        .focusable()
+                        .tooltip(key_hint(t("Open Report Print View"), &[PMOD, "P"]))
                         .on_click(cx.listener(|this, _, _, cx| this.open_print_view(cx))),
                 ),
         );

@@ -120,6 +120,10 @@ pub const GROUPS: [ShortcutGroup; 8] = [
                 &[PAGE_UP, PAGE_DOWN],
                 "Open the entry made before or after this one",
             ),
+            s(
+                &[CTRL, PAGE_UP, PAGE_DOWN],
+                "Go to the form's tab before or after",
+            ),
             s(&[ALT, "2"], "Duplicate the entry"),
             s(&[ALT, "X"], "Cancel the entry"),
             s(&[ALT, "D"], "Delete the entry"),
