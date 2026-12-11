@@ -278,9 +278,42 @@ jobs:
 
       # Lets anyone check an installer was built here from this commit:
       # gh attestation verify <file> --repo bloomsynth/latte-books
-      - uses: actions/attest-build-provenance@v4
+      # The public transparency log it writes to sometimes answers 5xx for a while, so it is
+      # tried three times, a few minutes apart. If it still fails, the draft is made anyway
+      # with a warning, and the release can be attested by running the workflow again before
+      # it is published.
+      - id: attest
+        uses: actions/attest-build-provenance@v4
+        continue-on-error: true
         with:
           subject-path: dist/*
+
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 120
+
+      - id: attest-again
+        if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@v4
+        continue-on-error: true
+        with:
+          subject-path: dist/*
+
+      - if: steps.attest-again.outcome == 'failure'
+        run: sleep 300
+
+      - id: attest-last
+        if: steps.attest-again.outcome == 'failure'
+        uses: actions/attest-build-provenance@v4
+        continue-on-error: true
+        with:
+          subject-path: dist/*
+
+      - name: Warn that the installers aren't attested
+        if: steps.attest-last.outcome == 'failure'
+        run: |
+          message="The installers have no build attestations: the transparency log kept failing. Run the release again before publishing if they are needed."
+          echo "::warning::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
 
       # A release run by hand tags the commit it built, now the installers are ready. A tag
       # pushed with this workflow's token doesn't start the workflow again.
