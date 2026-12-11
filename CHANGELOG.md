@@ -26,7 +26,8 @@ The 0.1.0-beta.4 section is the example to follow.
 ### Fixes
 
 - **Balance Sheet:** each column shows your balances at the end of its period, instead
-  of only that period's entries, so a quiet month no longer shows an empty report.
+  of only that period's entries, so a quiet month no longer shows an empty report. It
+  also shows the profit or loss not yet closed into equity, so both sides add up.
 - **Import from Tally:** a sale or purchase that charged no GST stays untaxed, instead of
   getting its items' GST added.
 - **Import from Tally:** a company that keeps its stock's value in a Stock-in-Hand ledger by

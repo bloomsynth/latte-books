@@ -241,6 +241,20 @@ fn the_balance_sheet_shows_balances_at_each_periods_end() {
     assert!(rows.contains(&line(&["Debtors", "₹ 354.00", "₹ 354.00"])));
     assert!(rows.contains(&line(&["Cash", "₹ -50.00", "₹ -50.00"])));
     assert!(rows.contains(&line(&["Total Asset (Debit)", "₹ 304.00", "₹ 304.00"])));
+    // ₹300 of sales less ₹50 of discounts, not yet closed, balance the two sides.
+    assert!(rows.contains(&line(&[
+        "Profit and Loss (not yet closed)",
+        "₹ 250.00",
+        "₹ 250.00"
+    ])));
+    assert_eq!(
+        rows.last().unwrap(),
+        &line(&[
+            "Total Liability, Equity and Profit (Credit)",
+            "₹ 304.00",
+            "₹ 304.00"
+        ])
+    );
 
     // A month after every entry still shows the balances.
     let mut report = BalanceSheet::default();

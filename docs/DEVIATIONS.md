@@ -80,6 +80,7 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | Fiscal year periods in reports | Counted in whole years between From Year and To Year, so periods go missing | The whole span from the From Year's start to the To Year's end | Books bug |
 | Reports' default year | The fiscal year starting this calendar year | The fiscal year today is in | Books bug |
 | Balance Sheet columns | The entries inside each period | The balance at the end of each period | Books bug |
+| Balance Sheet profit | Left out, so the sides differ | A row for the profit not yet closed, and a total that equals the assets | Books bug |
 | Trial Balance closing | The entries after the To Date | The opening plus the period | Books bug |
 | Trial Balance period | Ends before the To Date; the default To Date is the day before the year ends | Includes the To Date; the default is the whole fiscal year | Books bug |
 | Trial Balance entries before 0001 or after 9999 | Stops with "invalid entry in trial balance" | Left out | Can't happen in practice; Latte doesn't stop the report for it |

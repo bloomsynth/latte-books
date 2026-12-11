@@ -232,6 +232,16 @@ what Books already saved is left as it is.
 - **How we know:** seen in Latte 0.1.0-beta.12, which copied it, 2026-12-11.
 - **Test:** `the_balance_sheet_shows_balances_at_each_periods_end`.
 
+### The Balance Sheet doesn't balance
+
+- **In Books:** the Balance Sheet lists assets, liabilities and equity but not the
+  profit or loss that no entry has moved into an equity account yet, so the two sides
+  differ by it.
+- **In Latte:** a "Profit and Loss (not yet closed)" row and a total of liabilities,
+  equity and that profit, which equals the assets.
+- **How we know:** from the code; seen with an imported company, 2026-12-11.
+- **Test:** `the_balance_sheet_shows_balances_at_each_periods_end`.
+
 ### The Trial Balance's closing isn't the closing
 
 - **In Books:** the closing columns show the entries after the To Date, not the opening
