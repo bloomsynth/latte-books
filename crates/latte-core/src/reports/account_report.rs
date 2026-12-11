@@ -247,6 +247,13 @@ impl AccountReport {
         (from, to.checked_add(1.day()).unwrap_or(to))
     }
 
+    /// The first and last day the last run covered, once it has run.
+    pub fn period(&self) -> Option<(Date, Date)> {
+        let from = self.date_ranges.last()?.from_date;
+        let to = self.date_ranges.first()?.to_date;
+        Some((from, to.checked_sub(1.day()).unwrap_or(to)))
+    }
+
     /// `_getDateRanges`, latest first.
     fn get_date_ranges(&self, fyo: &Fyo) -> Vec<DateRange> {
         let (from_date, to_date) = self.from_and_to_dates(fyo);

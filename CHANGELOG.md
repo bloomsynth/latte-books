@@ -19,6 +19,8 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ### Improvements
 
+- **Empty reports say why:** an empty Profit And Loss names the days it covered, and an
+  empty Balance Sheet the day it runs up to, instead of "No Values to be Displayed".
 - **Updating shows its progress:** the sidebar and Settings → System show each step of an
   update, how much of it has downloaded, and, if it fails, which step failed and why, with
   a link to try again.

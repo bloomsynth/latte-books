@@ -159,4 +159,8 @@ impl Report for BalanceSheet {
     fn run(&mut self, fyo: &Fyo, formatter: &Formatter) -> Result<Vec<ReportRow>, Error> {
         self.run_on(fyo, formatter, ZonedDateTime::now().date())
     }
+    fn empty_message(&self, _fyo: &Fyo, formatter: &Formatter) -> Option<String> {
+        let (_, to) = self.base.period()?;
+        Some(format!("No entries up to {}.", formatter.date(to)))
+    }
 }

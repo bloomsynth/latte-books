@@ -204,6 +204,39 @@ fn profit_and_loss_reads_only_the_entries_of_its_periods() {
 }
 
 #[test]
+fn an_empty_profit_and_loss_or_balance_sheet_says_which_days_it_covered() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut report = ProfitAndLoss::default();
+    report.set("toDate", FilterValue::Date(date(2025, 12, 13)));
+    report.set("count", FilterValue::Int(1));
+
+    assert!(
+        report
+            .run_on(&fyo, &formatter, APRIL_10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        report.empty_message(&fyo, &formatter).as_deref(),
+        Some("No income or expenses from Nov 14, 2025 to Dec 13, 2025.")
+    );
+
+    let mut report = BalanceSheet::default();
+    report.set("toDate", FilterValue::Date(date(2025, 3, 31)));
+    assert!(
+        report
+            .run_on(&fyo, &formatter, APRIL_10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        report.empty_message(&fyo, &formatter).as_deref(),
+        Some("No entries up to Mar 31, 2025.")
+    );
+}
+
+#[test]
 fn profit_and_loss_with_only_income_shows_it() {
     let mut fyo = rupees(payments());
     let mut doc = invoice(
