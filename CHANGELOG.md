@@ -17,8 +17,22 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.13] - 2026-12-11
+
+The Balance Sheet now shows your balances in every period, date fields get a calendar
+you can work from the keyboard, and updates show how far they've got.
+
+### What's new
+
+- **A calendar in every date field:** click the field or its calendar icon, or press
+  Alt+↓, then pick with the arrows, PageUp and PageDown (a month), Shift with them (a
+  year) and Enter. Entry forms, report filters and Set up your organization all have it.
+
 ### Improvements
 
+- **Fiscal year filled in:** Set up your organization fills in the fiscal year today is
+  in, the country's own once you pick it (1 April to 31 March in India), explains the
+  two dates, and refuses an end on or before the start.
 - **Clearer one-column option:** "Consolidate Columns" is now "Total for the Whole Period"
   in Profit And Loss and "Only the End Date" in the Balance Sheet.
 - **Empty reports say why:** an empty Profit And Loss names the days it covered, and an
@@ -32,6 +46,9 @@ The 0.1.0-beta.4 section is the example to follow.
 - **Balance Sheet:** each column shows your balances at the end of its period, instead
   of only that period's entries, so a quiet month no longer shows an empty report. It
   also shows the profit or loss not yet closed into equity, so both sides add up.
+- **Import from Tally:** the day your books start now defaults to the first day of your
+  financial year (it showed the day before in India), and balances count the year from
+  that day.
 - **Import from Tally:** a sale or purchase that charged no GST stays untaxed, instead of
   getting its items' GST added.
 - **Import from Tally:** a company that keeps its stock's value in a Stock-in-Hand ledger by
