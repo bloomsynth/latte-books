@@ -37,14 +37,16 @@ use crate::i18n::t;
 use latte_core::models::helpers::single_is_truthy;
 use latte_core::views::search::SearchTarget;
 use latte_core::views::shortcuts::{self, NewEntryKey};
-use latte_core::views::sidebar::{self, Route, SidebarGroup};
+use latte_core::views::sidebar::{self, IMPORT_SPREADSHEET, Route, SidebarGroup};
 use latte_db::DocValue;
 
+use crate::app_import::AppImport;
 use crate::assistants_page::AssistantsPage;
 use crate::coa::ChartOfAccounts;
 use crate::dashboard::DashboardPage;
 use crate::form::FormPage;
 use crate::get_started::GetStartedPage;
+use crate::import_sources::ImportSources;
 use crate::import_wizard::ImportWizard;
 use crate::list_page::ListPage;
 use crate::placeholder::Placeholder;
@@ -221,6 +223,7 @@ impl Desk {
             Route::Pos
             | Route::Settings { .. }
             | Route::ImportWizard
+            | Route::ImportFrom(_)
             | Route::TemplateBuilder { .. }
             | Route::ReportPrint(_) => false,
             _ => true,
@@ -419,9 +422,30 @@ impl Desk {
                     Ok(())
                 }
                 Route::ImportWizard => {
+                    let page = cx.new(|cx| ImportSources::new(window, cx));
+                    self.watch(page.clone(), window, cx);
+                    self.page_focus = Some(page.focus_handle(cx));
+                    Ok(())
+                }
+                Route::ImportFrom(source) if source == IMPORT_SPREADSHEET => {
                     let page = cx.new(|cx| ImportWizard::new(session, window, cx));
                     self.watch(page.clone(), window, cx);
                     self.page_focus = Some(page.focus_handle(cx));
+                    Ok(())
+                }
+                Route::ImportFrom(source) => {
+                    match latte_core::migrate::SOURCES.iter().find(|s| s.id == source) {
+                        Some(source) => {
+                            let page = cx.new(|cx| AppImport::new(session, *source, window, cx));
+                            self.watch(page.clone(), window, cx);
+                            self.page_focus = Some(page.focus_handle(cx));
+                        }
+                        None => {
+                            let page = cx.new(|cx| ImportSources::new(window, cx));
+                            self.watch(page.clone(), window, cx);
+                            self.page_focus = Some(page.focus_handle(cx));
+                        }
+                    }
                     Ok(())
                 }
                 Route::Shortcuts => {

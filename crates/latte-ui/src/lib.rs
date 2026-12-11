@@ -4,6 +4,7 @@
 //! shows is worked out in `latte_core::views`, so it can be tested without a window.
 
 mod app;
+mod app_import;
 mod assistants_page;
 mod attach_image;
 mod books;
@@ -16,6 +17,7 @@ mod filter_dropdown;
 mod form;
 mod get_started;
 mod i18n;
+mod import_sources;
 mod import_wizard;
 mod link;
 mod list_page;

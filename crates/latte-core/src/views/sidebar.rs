@@ -29,7 +29,11 @@ pub enum Route {
         filters: Vec<(String, String)>,
     },
     ChartOfAccounts,
+    /// The Import Wizard: the sources it can import from.
     ImportWizard,
+    /// Latte's own: importing from one source, [`IMPORT_SPREADSHEET`] (Books' Import
+    /// Wizard) or an app of `latte_core::migrate::SOURCES`, by its id.
+    ImportFrom(String),
     /// `/settings`, at a tab: the settings schema it shows.
     Settings {
         tab: Option<String>,
@@ -57,6 +61,9 @@ pub enum Route {
     /// Latte's own: the Keyboard Shortcuts page, from the sidebar's foot or Ctrl+/.
     Shortcuts,
 }
+
+/// The Import Wizard's source for spreadsheets: Books' own Import Wizard.
+pub const IMPORT_SPREADSHEET: &str = "spreadsheet";
 
 impl Route {
     pub fn list(schema: &str, title: &str, filters: Option<&str>) -> Self {

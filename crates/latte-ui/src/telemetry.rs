@@ -129,6 +129,7 @@ pub fn route_feature(route: &Route) -> String {
         Route::Report(name) | Route::FilteredReport { name, .. } => format!("report:{name}"),
         Route::ChartOfAccounts => "chart_of_accounts".to_owned(),
         Route::ImportWizard => "import_wizard".to_owned(),
+        Route::ImportFrom(source) => format!("import_from:{source}"),
         Route::Settings { tab } => match tab {
             Some(tab) => format!("settings:{tab}"),
             None => "settings".to_owned(),
@@ -314,6 +315,8 @@ mod tests {
             Route::Report("GSTR1".to_owned()),
             Route::ChartOfAccounts,
             Route::ImportWizard,
+            Route::ImportFrom("spreadsheet".to_owned()),
+            Route::ImportFrom("desktop_xml".to_owned()),
             Route::Settings { tab: None },
             Route::Settings {
                 tab: Some("SystemSettings".to_owned()),
