@@ -3,13 +3,14 @@
 //!
 //! They become stock movements, which move stock without posting to the ledger, as the
 //! other app's stock doesn't post to its ledgers either. Stock is followed by location
-//! from the opening stock on, valued at its moving average cost, and an issue is never
+//! and batch from the opening stock on, valued at its moving average cost, and an issue is never
 //! more than the location holds, since the company's stock can't go below nil.
 
 use indexmap::IndexMap;
 use jiff::civil::Date;
 
 use super::balances::{Effect, effect, voucher_label};
+use super::batches::Batches;
 use super::books::{Amount, SourceBooks, Voucher};
 use super::plan::OpeningStock;
 
@@ -36,6 +37,7 @@ pub struct MoveRow {
     pub item: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    pub batch: Option<String>,
     pub quantity: f64,
     /// Per unit, to the paisa.
     pub rate: f64,
@@ -67,6 +69,8 @@ pub struct Context<'a> {
     pub cutover: Date,
     /// Each stock item, and its item.
     pub item_of: &'a IndexMap<String, String>,
+    /// The items kept by batch.
+    pub batches: &'a Batches,
     /// Each godown, and its location.
     pub locations: &'a IndexMap<String, String>,
     pub default_location: &'a str,
@@ -75,7 +79,8 @@ pub struct Context<'a> {
 
 #[derive(Debug, Default)]
 struct Held {
-    by_location: IndexMap<String, f64>,
+    /// By location and batch.
+    by_location: IndexMap<Place, f64>,
     quantity: f64,
     value: f64,
 }
@@ -96,8 +101,17 @@ fn paise(rate: f64) -> f64 {
 
 const EPSILON: f64 = 0.0005;
 
-/// A stock line: item, location, quantity (negative going out) and rate, if known.
-type Line = (String, String, f64, Option<f64>);
+/// A location and a batch.
+type Place = (String, Option<String>);
+
+/// A stock line's part in one location and batch.
+struct Line {
+    item: String,
+    at: Place,
+    /// Negative going out.
+    quantity: f64,
+    rate: Option<f64>,
+}
 
 /// Plans the stock movements of the vouchers dated on or after the cut-over.
 pub fn plan(cx: &Context<'_>) -> Inventory {
@@ -105,7 +119,8 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
     let mut held: IndexMap<String, Held> = IndexMap::new();
     for row in cx.opening {
         let h = held.entry(row.item.clone()).or_default();
-        *h.by_location.entry(row.location.clone()).or_default() += row.quantity;
+        let at = (row.location.clone(), row.batch.clone());
+        *h.by_location.entry(at).or_default() += row.quantity;
         h.quantity += row.quantity;
         h.value += row.quantity * paise(row.rate);
     }
@@ -147,12 +162,25 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
                 }
                 continue;
             };
-            let rate = if line.value != 0 {
-                Some(line.value as f64 / 100.0 / line.quantity.abs())
-            } else {
-                line.rate
-            };
-            lines.push((item.clone(), location(&line.godown), line.quantity, rate));
+            for part in line.parts() {
+                if part.quantity.abs() < EPSILON {
+                    continue;
+                }
+                let rate = if part.value != 0 {
+                    Some(part.value as f64 / 100.0 / part.quantity.abs())
+                } else if line.value != 0 {
+                    Some(line.value as f64 / 100.0 / line.quantity.abs())
+                } else {
+                    line.rate
+                };
+                let batch = cx.batches.of(&line.item, part.batch.as_deref());
+                lines.push(Line {
+                    item: item.clone(),
+                    at: (location(&part.godown), batch),
+                    quantity: part.quantity,
+                    rate,
+                });
+            }
         }
         if lines.is_empty() {
             continue;
@@ -162,17 +190,21 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
             // The count is what each location holds now.
             let mut receipt = Vec::new();
             let mut issue = Vec::new();
-            for (item, at, counted, _) in lines {
+            for Line {
+                item, at, quantity, ..
+            } in lines
+            {
                 let h = held.entry(item.clone()).or_default();
                 let now = h.by_location.get(&at).copied().unwrap_or(0.0);
-                let counted = counted.abs();
+                let counted = quantity.abs();
                 let rate = paise(h.average());
                 let difference = counted - now;
                 if difference > EPSILON {
                     receipt.push(MoveRow {
                         item,
                         from: None,
-                        to: Some(at.clone()),
+                        to: Some(at.0.clone()),
+                        batch: at.1.clone(),
                         quantity: difference,
                         rate,
                     });
@@ -180,8 +212,9 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
                 } else if difference < -EPSILON {
                     issue.push(MoveRow {
                         item,
-                        from: Some(at.clone()),
+                        from: Some(at.0.clone()),
                         to: None,
+                        batch: at.1.clone(),
                         quantity: -difference,
                         rate,
                     });
@@ -196,20 +229,24 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
         // A transfer between godowns: each item goes out of one and into another.
         if let Some(rows) = transfer(&lines) {
             let mut moved = Vec::new();
-            for (item, from, to, quantity) in rows {
+            for (item, batch, from, to, quantity) in rows {
                 let h = held.entry(item.clone()).or_default();
-                let available = h.by_location.get(&from).copied().unwrap_or(0.0);
+                let source = (from.clone(), batch.clone());
+                let available = h.by_location.get(&source).copied().unwrap_or(0.0);
                 let quantity = cut(&mut out, &label, &item, quantity, available);
                 if quantity < EPSILON {
                     continue;
                 }
                 let rate = paise(h.average());
-                *h.by_location.entry(from.clone()).or_default() -= quantity;
-                *h.by_location.entry(to.clone()).or_default() += quantity;
+                *h.by_location.entry(source).or_default() -= quantity;
+                *h.by_location
+                    .entry((to.clone(), batch.clone()))
+                    .or_default() += quantity;
                 moved.push(MoveRow {
                     item,
                     from: Some(from),
                     to: Some(to),
+                    batch,
                     quantity,
                     rate,
                 });
@@ -221,31 +258,33 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
         // Receipts first, so a voucher that makes goods from others has them.
         let mut receipt = Vec::new();
         let mut issue = Vec::new();
-        for (item, at, quantity, rate) in lines.iter().filter(|l| l.2 > 0.0) {
-            let h = held.entry(item.clone()).or_default();
-            let rate = paise(rate.unwrap_or_else(|| h.average()));
-            take_in(h, at, *quantity, rate);
+        for line in lines.iter().filter(|l| l.quantity > 0.0) {
+            let h = held.entry(line.item.clone()).or_default();
+            let rate = paise(line.rate.unwrap_or_else(|| h.average()));
+            take_in(h, &line.at, line.quantity, rate);
             receipt.push(MoveRow {
-                item: item.clone(),
+                item: line.item.clone(),
                 from: None,
-                to: Some(at.clone()),
-                quantity: *quantity,
+                to: Some(line.at.0.clone()),
+                batch: line.at.1.clone(),
+                quantity: line.quantity,
                 rate,
             });
         }
-        for (item, at, quantity, _) in lines.iter().filter(|l| l.2 < 0.0) {
-            let h = held.entry(item.clone()).or_default();
-            let available = h.by_location.get(at).copied().unwrap_or(0.0);
-            let quantity = cut(&mut out, &label, item, -quantity, available);
+        for line in lines.iter().filter(|l| l.quantity < 0.0) {
+            let h = held.entry(line.item.clone()).or_default();
+            let available = h.by_location.get(&line.at).copied().unwrap_or(0.0);
+            let quantity = cut(&mut out, &label, &line.item, -line.quantity, available);
             if quantity < EPSILON {
                 continue;
             }
             let rate = paise(h.average());
-            take_out(h, at, quantity, rate);
+            take_out(h, &line.at, quantity, rate);
             issue.push(MoveRow {
-                item: item.clone(),
-                from: Some(at.clone()),
+                item: line.item.clone(),
+                from: Some(line.at.0.clone()),
                 to: None,
+                batch: line.at.1.clone(),
                 quantity,
                 rate,
             });
@@ -260,14 +299,14 @@ pub fn plan(cx: &Context<'_>) -> Inventory {
     out
 }
 
-fn take_in(h: &mut Held, at: &str, quantity: f64, rate: f64) {
-    *h.by_location.entry(at.to_owned()).or_default() += quantity;
+fn take_in(h: &mut Held, at: &Place, quantity: f64, rate: f64) {
+    *h.by_location.entry(at.clone()).or_default() += quantity;
     h.quantity += quantity;
     h.value += quantity * rate;
 }
 
-fn take_out(h: &mut Held, at: &str, quantity: f64, rate: f64) {
-    *h.by_location.entry(at.to_owned()).or_default() -= quantity;
+fn take_out(h: &mut Held, at: &Place, quantity: f64, rate: f64) {
+    *h.by_location.entry(at.clone()).or_default() -= quantity;
     h.quantity -= quantity;
     h.value -= quantity * rate;
     if h.quantity < EPSILON {
@@ -299,25 +338,39 @@ fn push(out: &mut Inventory, voucher: &str, date: Date, kind: MoveKind, rows: Ve
     }
 }
 
-/// The lines as transfers, when each item leaves one location and arrives at another in
-/// the same quantity: (item, from, to, quantity).
-fn transfer(
-    lines: &[(String, String, f64, Option<f64>)],
-) -> Option<Vec<(String, String, String, f64)>> {
-    let mut by_item: IndexMap<&str, Vec<&Line>> = IndexMap::new();
+/// The lines as transfers, when each item's batch leaves one location and arrives at
+/// another in the same quantity: (item, batch, from, to, quantity).
+fn transfer(lines: &[Line]) -> Option<Vec<Transfer>> {
+    let mut by_item: IndexMap<(&str, &Option<String>), Vec<&Line>> = IndexMap::new();
     for line in lines {
-        by_item.entry(line.0.as_str()).or_default().push(line);
+        by_item
+            .entry((line.item.as_str(), &line.at.1))
+            .or_default()
+            .push(line);
     }
     let mut rows = Vec::new();
-    for (item, lines) in by_item {
+    for ((item, batch), lines) in by_item {
         let [a, b] = lines.as_slice() else {
             return None;
         };
-        let (out, into) = if a.2 < 0.0 { (a, b) } else { (b, a) };
-        if out.2 >= 0.0 || into.2 <= 0.0 || (out.2 + into.2).abs() > EPSILON || out.1 == into.1 {
+        let (out, into) = if a.quantity < 0.0 { (a, b) } else { (b, a) };
+        if out.quantity >= 0.0
+            || into.quantity <= 0.0
+            || (out.quantity + into.quantity).abs() > EPSILON
+            || out.at.0 == into.at.0
+        {
             return None;
         }
-        rows.push((item.to_owned(), out.1.clone(), into.1.clone(), into.2));
+        rows.push((
+            item.to_owned(),
+            batch.clone(),
+            out.at.0.clone(),
+            into.at.0.clone(),
+            into.quantity,
+        ));
     }
     Some(rows)
 }
+
+/// An item's batch moved from one location to another: (item, batch, from, to, quantity).
+type Transfer = (String, Option<String>, String, String, f64);

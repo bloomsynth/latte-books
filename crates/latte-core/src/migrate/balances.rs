@@ -58,6 +58,7 @@ pub struct OpenBill {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StockHeld {
     pub godown: Option<String>,
+    pub batch: Option<String>,
     pub quantity: f64,
     pub value: Amount,
 }
@@ -111,8 +112,12 @@ type BillState = (Option<Date>, Amount, Option<i32>);
 struct ItemStock {
     quantity: f64,
     value: f64,
-    godowns: IndexMap<Option<String>, f64>,
+    /// By godown and batch.
+    godowns: IndexMap<Place, f64>,
 }
+
+/// A godown and a batch.
+type Place = (Option<String>, Option<String>);
 
 impl ItemStock {
     fn average(&self) -> f64 {
@@ -123,13 +128,13 @@ impl ItemStock {
         }
     }
 
-    fn take_in(&mut self, godown: Option<String>, quantity: f64, value: f64) {
+    fn take_in(&mut self, godown: Place, quantity: f64, value: f64) {
         self.quantity += quantity;
         self.value += value;
         *self.godowns.entry(godown).or_default() += quantity;
     }
 
-    fn take_out(&mut self, godown: Option<String>, quantity: f64) {
+    fn take_out(&mut self, godown: Place, quantity: f64) {
         let value = self.average() * quantity;
         self.quantity -= quantity;
         self.value = if self.quantity > 0.0 {
@@ -182,11 +187,19 @@ pub fn balances_at(books: &SourceBooks, cutover: Date, year_start: Date) -> Bala
         let held = stock.entry(item.name.clone()).or_default();
         if item.opening.is_empty() {
             if item.opening_quantity != 0.0 || item.opening_value != 0 {
-                held.take_in(None, item.opening_quantity, item.opening_value as f64);
+                held.take_in(
+                    (None, None),
+                    item.opening_quantity,
+                    item.opening_value as f64,
+                );
             }
         } else {
             for o in &item.opening {
-                held.take_in(o.godown.clone(), o.quantity, o.value as f64);
+                held.take_in(
+                    (o.godown.clone(), o.batch.clone()),
+                    o.quantity,
+                    o.value as f64,
+                );
             }
         }
     }
@@ -255,17 +268,20 @@ pub fn balances_at(books: &SourceBooks, cutover: Date, year_start: Date) -> Bala
                     continue;
                 }
                 let held = stock.entry(line.item.clone()).or_default();
-                if line.quantity >= 0.0 {
-                    let value = if line.value != 0 {
-                        line.value as f64
+                for part in line.parts() {
+                    let place = (part.godown.clone(), part.batch.clone());
+                    if part.quantity >= 0.0 {
+                        let value = if part.value != 0 {
+                            part.value as f64
+                        } else {
+                            line.rate.map_or(held.average() * part.quantity, |r| {
+                                r * part.quantity * 100.0
+                            })
+                        };
+                        held.take_in(place, part.quantity, value);
                     } else {
-                        line.rate.map_or(held.average() * line.quantity, |r| {
-                            r * line.quantity * 100.0
-                        })
-                    };
-                    held.take_in(line.godown.clone(), line.quantity, value);
-                } else {
-                    held.take_out(line.godown.clone(), -line.quantity);
+                        held.take_out(place, -part.quantity);
+                    }
                 }
                 if held.quantity < -0.0005 {
                     out.negative_stock
@@ -277,17 +293,16 @@ pub fn balances_at(books: &SourceBooks, cutover: Date, year_start: Date) -> Bala
         if effect == Effect::StockCount {
             for line in &voucher.stock {
                 let held = stock.entry(line.item.clone()).or_default();
-                let now = held.godowns.get(&line.godown).copied().unwrap_or(0.0);
-                let counted = line.quantity.abs();
-                if counted > now {
-                    let average = held.average();
-                    held.take_in(
-                        line.godown.clone(),
-                        counted - now,
-                        average * (counted - now),
-                    );
-                } else if counted < now {
-                    held.take_out(line.godown.clone(), now - counted);
+                for part in line.parts() {
+                    let place = (part.godown.clone(), part.batch.clone());
+                    let now = held.godowns.get(&place).copied().unwrap_or(0.0);
+                    let counted = part.quantity.abs();
+                    if counted > now {
+                        let average = held.average();
+                        held.take_in(place, counted - now, average * (counted - now));
+                    } else if counted < now {
+                        held.take_out(place, now - counted);
+                    }
                 }
             }
         }
@@ -331,8 +346,9 @@ pub fn balances_at(books: &SourceBooks, cutover: Date, year_start: Date) -> Bala
             .godowns
             .iter()
             .filter(|(_, q)| **q > 0.0005)
-            .map(|(godown, q)| StockHeld {
+            .map(|((godown, batch), q)| StockHeld {
                 godown: godown.clone(),
+                batch: batch.clone(),
                 quantity: round3(*q),
                 value: if quantity > 0.0 {
                     (held.value.max(0.0) * q / quantity).round() as Amount

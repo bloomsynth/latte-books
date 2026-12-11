@@ -9,6 +9,7 @@ use jiff::civil::Date;
 use latte_db::{DocValue, DocValueMap, GetAllOptions};
 
 use super::balances::{Balances, balances_at};
+use super::batches::{self, Batches};
 use super::books::{Amount, SourceBooks};
 use super::chart::{self, Nature};
 use super::history::{self, History};
@@ -99,6 +100,7 @@ pub struct OpeningDoc {
 pub struct OpeningStock {
     pub item: String,
     pub location: String,
+    pub batch: Option<String>,
     pub quantity: f64,
     /// Per unit, in the currency.
     pub rate: f64,
@@ -142,6 +144,8 @@ pub struct Plan {
     pub journal: Vec<(String, Amount)>,
     pub opening_docs: Vec<OpeningDoc>,
     pub stock: Vec<OpeningStock>,
+    /// The items kept by batch, and the batches to make.
+    pub batches: Batches,
     /// Settings to set: (schema, field, value).
     pub settings: Vec<(String, String, DocValue)>,
     /// What each Latte account should hold on the opening date, from the source: the
@@ -188,6 +192,7 @@ impl Plan {
             ("opening bills and advances", self.opening_docs.len()),
             ("journal lines", self.journal.len()),
             ("stock rows", self.stock.len()),
+            ("batches", self.batches.new.len()),
             ("invoices", self.history.invoices()),
             ("payments", self.history.payments()),
             ("journal entries", self.history.journals()),
@@ -632,6 +637,38 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
         plan.items.push(Item { name, values });
     }
 
+    // Batches.
+    let existing: IndexSet<String> = item_of
+        .iter()
+        .filter(|(source, name)| source == name && item_names.contains(*name))
+        .map(|(source, _)| source.clone())
+        .collect();
+    let existing_batched: IndexSet<String> = existing
+        .iter()
+        .filter(|source| {
+            crate::fyo::model::helpers::is_truthy(
+                fyo.get_value("Item", Some(&item_of[*source]), "hasBatch")
+                    .as_ref(),
+            )
+        })
+        .cloned()
+        .collect();
+    plan.batches = batches::plan(&batches::Context {
+        books,
+        item_of: &item_of,
+        existing: &existing,
+        existing_batched: &existing_batched,
+        taken: &names(fyo, "Batch"),
+    });
+    for item in &mut plan.items {
+        let batched = item_of
+            .iter()
+            .any(|(source, name)| name == &item.name && plan.batches.items.contains(source));
+        if batched {
+            item.values.insert("hasBatch".into(), DocValue::Bool(true));
+        }
+    }
+
     plan.default_location =
         single_text(fyo, "InventorySettings", "defaultLocation").unwrap_or_else(|| "Stores".into());
     for godown in books.godowns.keys() {
@@ -656,6 +693,21 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             "enableInventory".into(),
             DocValue::Bool(true),
         ));
+    }
+    if !plan.batches.items.is_empty() {
+        plan.settings.push((
+            "InventorySettings".into(),
+            "enableBatches".into(),
+            DocValue::Bool(true),
+        ));
+        plan.note(
+            Level::Info,
+            format!(
+                "{} items keep their stock by batch; {} batches come across.",
+                plan.batches.items.len(),
+                plan.batches.new.len()
+            ),
+        );
     }
 
     // Opening balances.
@@ -795,6 +847,7 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             plan.stock.push(OpeningStock {
                 item: name.clone(),
                 location,
+                batch: plan.batches.of(item, row.batch.as_deref()),
                 quantity: row.quantity,
                 rate: if row.quantity > 0.0 {
                     row.value as f64 / 100.0 / row.quantity
@@ -860,6 +913,7 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             ledger_accounts: &plan.ledger_accounts,
             party_of: &party_of,
             item_of: &item_of,
+            batches: &plan.batches,
             account_types: &account_types,
             temporary_account: &temporary,
             rules,
@@ -913,6 +967,7 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             books,
             cutover: options.cutover,
             item_of: &item_of,
+            batches: &plan.batches,
             locations: &plan.locations,
             default_location: &plan.default_location,
             opening: &plan.stock,
@@ -941,20 +996,6 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
                 format!(
                     "Stock item {item} isn't in the masters file, so its movements aren't brought."
                 ),
-            );
-        }
-        if books
-            .items
-            .values()
-            .any(|i| i.opening.iter().any(|o| o.batch.is_some()))
-            || books
-                .vouchers
-                .iter()
-                .any(|v| v.stock.iter().any(|s| s.batch.is_some()))
-        {
-            plan.note(
-                Level::Info,
-                "Batches aren't brought: each item's stock comes across as one.",
             );
         }
         // Balances are checked once the last of the vouchers, stock ones included, is in.

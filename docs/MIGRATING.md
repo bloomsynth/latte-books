@@ -33,6 +33,7 @@ Books, then each voucher from that day on, and checks every balance against the 
 | Goods in and out on those vouchers, delivery and receipt notes, stock journals | Stock movements (material receipts and issues) at each godown's location |
 | Stock journals moving goods between godowns | Material transfers |
 | Physical stock vouchers | A receipt or issue that brings the location to the count |
+| Batches, with their manufacturing and expiry dates | Batches, and each item that has them is kept by batch |
 
 Income and expense ledgers start the year at zero, as a new financial year does. If you
 start in the middle of a year, this year's income and expenses so far come across too.
@@ -47,8 +48,8 @@ vouchers settle bills, as bills are often paid in parts.
 
 ### What doesn't come across yet
 
-The vouchers before the start date (keep them in Tally for the years before), batches
-(each item's stock comes across as one), cost centres, order vouchers and payroll.
+The vouchers before the start date (keep them in Tally for the years before), cost
+centres, order vouchers and payroll.
 
 ### Steps
 
@@ -70,6 +71,14 @@ Stock movements don't post to the ledger, as stock doesn't in Tally: Stock In Ha
 its opening value, and the items' stock is what changes. Goods move at their average
 cost. Latte Books doesn't let a location's stock go below nil, so when Tally sent out
 more than a godown held, the extra is left out and the review says so.
+
+Batches are turned on when any item has them. Each batch keeps its name, unless two
+items have a batch of the same name: then both get the item's name after it, as
+`B-101 (Honey Jar 500g)`, since a batch name belongs to one item here. Stock is followed
+batch by batch, so each batch holds what it holds in Tally. Stock that Tally kept in an
+item's Primary Batch comes across in a batch called Primary Batch. An invoice row of a
+batched item names the batch the voucher took it from (the first one, when it took from
+several).
 
 ### Without exporting
 
