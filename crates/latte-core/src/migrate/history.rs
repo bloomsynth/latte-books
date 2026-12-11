@@ -15,6 +15,7 @@ use jiff::civil::Date;
 
 use super::TaxRules;
 use super::balances::{Effect, effect, voucher_label};
+use super::batches::Batches;
 use super::books::{Amount, BillKind, SourceBooks, Voucher};
 use super::chart::Nature;
 
@@ -32,6 +33,8 @@ pub struct Row {
     /// The tax template it is tried with, if any.
     pub tax: Option<String>,
     pub description: Option<String>,
+    /// Its batch, for an item kept by batch.
+    pub batch: Option<String>,
 }
 
 impl Row {
@@ -159,6 +162,8 @@ pub struct Context<'a> {
     pub party_of: &'a IndexMap<String, String>,
     /// Each stock item, and its item.
     pub item_of: &'a IndexMap<String, String>,
+    /// The items kept by batch.
+    pub batches: &'a Batches,
     /// Account types, by account.
     pub account_types: &'a IndexMap<String, String>,
     pub temporary_account: &'a str,
@@ -383,6 +388,7 @@ fn documents(
                         account: cx.temporary_account.to_owned(),
                         tax: None,
                         description: Some(voucher_label(voucher)),
+                        batch: None,
                     }],
                     taxes: IndexMap::new(),
                     total: amount,
@@ -471,6 +477,7 @@ fn invoice(
                 account,
                 tax: None,
                 description: None,
+                batch: None,
             });
             continue;
         }
@@ -486,6 +493,8 @@ fn invoice(
             let (quantity, rate, description) = quantity_rate(stock.quantity.abs(), stock.value);
             let tax_rate = cx.books.items.get(&stock.item).and_then(|i| i.tax_rate);
             described.push(format!("{} × {item}", stock.quantity.abs()));
+            // An invoice moves no stock here, so its row names the line's first batch.
+            let batch = cx.batches.of(&stock.item, stock.batch.as_deref());
             goods.push((
                 Row {
                     item,
@@ -494,6 +503,7 @@ fn invoice(
                     account: account.clone(),
                     tax: None,
                     description,
+                    batch,
                 },
                 tax_rate,
             ));
@@ -513,6 +523,7 @@ fn invoice(
                 account: account.clone(),
                 tax: None,
                 description: None,
+                batch: None,
             };
             if revenue {
                 goods.push((row, None));
@@ -529,6 +540,7 @@ fn invoice(
             account,
             tax: None,
             description: (!described.is_empty()).then(|| described.join(", ")),
+            batch: None,
         });
     }
     let total = party_line.amount.abs();

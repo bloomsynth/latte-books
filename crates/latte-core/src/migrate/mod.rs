@@ -7,6 +7,7 @@
 
 pub mod apply;
 pub mod balances;
+pub mod batches;
 pub mod books;
 pub mod chart;
 pub mod history;

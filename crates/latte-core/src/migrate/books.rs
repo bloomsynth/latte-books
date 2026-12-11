@@ -69,6 +69,44 @@ pub fn parse_date(text: &str) -> Option<Date> {
     Date::new(year, month, day).ok()
 }
 
+/// A day as the export writes it, `20250401` or `1-Apr-2027`.
+fn parse_day(text: &str) -> Option<Date> {
+    if let Some(date) = parse_date(text) {
+        return Some(date);
+    }
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let mut parts = text.trim().split(['-', ' ', '/']).filter(|p| !p.is_empty());
+    let day: i8 = parts.next()?.parse().ok()?;
+    let month = parts.next()?.to_lowercase();
+    let month = MONTHS.iter().position(|m| month.starts_with(m))? as i8 + 1;
+    let year: i16 = parts.next()?.parse().ok()?;
+    let year = if year < 100 { 2000 + year } else { year };
+    Date::new(year, month, day).ok()
+}
+
+/// A batch's name, with the godown's default batch as none.
+fn batch_name(node: &Node) -> Option<String> {
+    node.text_of("BATCHNAME")
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("primary batch"))
+        .map(str::to_owned)
+}
+
+/// A batch's dates, where its allocation gives them.
+fn batch_dates(node: &Node) -> BatchDates {
+    let expiry = node.child("EXPIRYPERIOD").and_then(|e| {
+        e.attr("P")
+            .and_then(parse_day)
+            .or_else(|| parse_day(&e.text))
+    });
+    BatchDates {
+        manufactured: node.text_of("MFDON").and_then(parse_day),
+        expiry,
+    }
+}
+
 /// A credit period as text, `30 Days`: in days.
 fn parse_days(text: &str) -> Option<i32> {
     parse_number(text).map(|d| d.abs() as i32)
@@ -135,11 +173,19 @@ pub struct StockGroup {
     pub tax_rate: Option<f64>,
 }
 
+/// When a batch was made and when it expires, as the export gives them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BatchDates {
+    pub manufactured: Option<Date>,
+    pub expiry: Option<Date>,
+}
+
 /// Stock of an item in a godown (and batch) when the books began.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OpeningStock {
     pub godown: Option<String>,
     pub batch: Option<String>,
+    pub dates: BatchDates,
     pub quantity: f64,
     /// Its value, positive.
     pub value: Amount,
@@ -212,6 +258,36 @@ pub struct StockLine {
     /// Discount, in percent.
     pub discount: Option<f64>,
     pub hsn: Option<String>,
+    /// Its parts by godown and batch, when it is split over more than one.
+    pub parts: Vec<Part>,
+}
+
+/// A stock line's part in one godown and batch.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Part {
+    pub godown: Option<String>,
+    pub batch: Option<String>,
+    pub dates: BatchDates,
+    /// Positive when stock comes in, negative when it goes out, as its line.
+    pub quantity: f64,
+    /// Its value, positive.
+    pub value: Amount,
+}
+
+impl StockLine {
+    /// The line by godown and batch: the line itself, when it isn't split.
+    pub fn parts(&self) -> Vec<Part> {
+        if self.parts.len() > 1 {
+            return self.parts.clone();
+        }
+        vec![Part {
+            godown: self.godown.clone(),
+            batch: self.batch.clone(),
+            dates: self.parts.first().map(|p| p.dates).unwrap_or_default(),
+            quantity: self.quantity,
+            value: self.value,
+        }]
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -660,10 +736,8 @@ fn stock_item(node: &Node) -> Option<StockItem> {
             let (quantity, _) = b.text_of("OPENINGBALANCE").and_then(parse_quantity)?;
             Some(OpeningStock {
                 godown: b.text_of("GODOWNNAME").map(str::to_owned),
-                batch: b
-                    .text_of("BATCHNAME")
-                    .filter(|n| !n.eq_ignore_ascii_case("primary batch"))
-                    .map(str::to_owned),
+                batch: batch_name(b),
+                dates: batch_dates(b),
                 quantity,
                 value: b
                     .text_of("OPENINGVALUE")
@@ -755,7 +829,7 @@ fn stock_line(node: &Node) -> Option<(StockLine, Option<LedgerLine>)> {
             .is_some_and(|t| !t.eq_ignore_ascii_case("not applicable"))
     });
     let posted = node.all("ACCOUNTINGALLOCATIONS.LIST").find_map(ledger_line);
-    let line = StockLine {
+    let mut line = StockLine {
         item,
         quantity: if inward {
             quantity.abs()
@@ -768,15 +842,36 @@ fn stock_line(node: &Node) -> Option<(StockLine, Option<LedgerLine>)> {
         godown: first
             .and_then(|b| b.text_of("GODOWNNAME"))
             .map(str::to_owned),
-        batch: first
-            .and_then(|b| b.text_of("BATCHNAME"))
-            .filter(|n| !n.eq_ignore_ascii_case("primary batch"))
-            .map(str::to_owned),
+        batch: first.and_then(|b| batch_name(b)),
         ledger: posted.as_ref().map(|p| p.ledger.clone()),
         tracked,
         discount: node.text_of("DISCOUNT").and_then(parse_number),
         hsn: node.text_of("GSTHSNNAME").map(str::to_owned),
+        parts: Vec::new(),
     };
+    let sign = if inward { 1.0 } else { -1.0 };
+    let parts: Vec<Part> = batches
+        .iter()
+        .map(|b| Part {
+            godown: b.text_of("GODOWNNAME").map(str::to_owned),
+            batch: batch_name(b),
+            dates: batch_dates(b),
+            quantity: sign
+                * b.text_of("ACTUALQTY")
+                    .or(b.text_of("BILLEDQTY"))
+                    .and_then(parse_quantity)
+                    .map_or(0.0, |(q, _)| q.abs()),
+            value: b
+                .text_of("AMOUNT")
+                .and_then(parse_amount)
+                .map_or(0, |a| a.abs()),
+        })
+        .collect();
+    // The parts are kept only when they add up to the line.
+    let total: f64 = parts.iter().map(|p| p.quantity).sum();
+    if (total - line.quantity).abs() < 0.0005 {
+        line.parts = parts;
+    }
     Some((line, posted))
 }
 
@@ -858,6 +953,15 @@ fn voucher(node: &Node) -> Option<Voucher> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn days_read_in_either_form() {
+        let day = Date::new(2027, 4, 5).ok();
+        assert_eq!(parse_day("20270405"), day);
+        assert_eq!(parse_day("5-Apr-2027"), day);
+        assert_eq!(parse_day("5-Apr-27"), day);
+        assert_eq!(parse_day("6 Months"), None);
+    }
 
     #[test]
     fn amounts_turn_debits_positive_and_read_foreign_values() {

@@ -329,3 +329,97 @@ fn a_failed_import_writes_nothing() {
     assert!(!fyo.db.exists("Party", Some("Sharma Stores")).unwrap());
     assert!(!fyo.db.exists("Account", Some("HDFC Bank")).unwrap());
 }
+
+#[test]
+fn batches_come_across_with_their_stock() {
+    use latte_core::models::inventory::helpers::get_stock_quantity;
+
+    let file = TempFile::new("migrate-batches");
+    let mut fyo = indian_company(&file);
+    let mut books = sample();
+    books.read(include_bytes!(
+        "../../latte-core/src/migrate/fixtures/batches.xml"
+    ));
+    let plan = plan(&fyo, &books, &options(date(2026, 4, 1)));
+
+    // Both items name a batch B-101, so each keeps its item's name too.
+    let names: Vec<&str> = plan.batches.new.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "B-101 (Honey Jar 500g)",
+            "B-102",
+            "B-101 (Ghee 1L)",
+            "B-103"
+        ]
+    );
+    assert_eq!(plan.batches.items.len(), 2);
+    let first = &plan.batches.new[0];
+    assert_eq!(first.dates.manufactured, Some(date(2026, 1, 1)));
+    assert_eq!(first.dates.expiry, Some(date(2027, 1, 1)));
+    assert!(
+        plan.notes
+            .iter()
+            .any(|n| n.text.contains("2 items keep their stock by batch"))
+    );
+
+    let applied = apply(&mut fyo, &plan, &mut |_, _| {}).unwrap();
+    assert_eq!(applied.batches, 4);
+    assert_eq!(
+        setting(&fyo, "InventorySettings", "enableBatches"),
+        Some(DocValue::Bool(true))
+    );
+    let value = |schema: &str, name: &str, field: &str| fyo.get_value(schema, Some(name), field);
+    assert_eq!(
+        value("Item", "Honey Jar 500g", "hasBatch"),
+        Some(DocValue::Bool(true))
+    );
+    assert_eq!(
+        value("Item", "Steel Bottle 1L", "hasBatch"),
+        Some(DocValue::Bool(false))
+    );
+    assert!(matches!(
+        value("Batch", "B-103", "expiryDate"),
+        Some(DocValue::Date(d)) if d.to_string().starts_with("2027-04-05")
+    ));
+
+    // Each batch holds what the vouchers left in it.
+    let held = |batch: &str, location: &str| {
+        get_stock_quantity(
+            &fyo,
+            "Honey Jar 500g",
+            Some(location),
+            None,
+            None,
+            Some(batch),
+            &[],
+        )
+        .unwrap()
+        .unwrap_or(0.0)
+    };
+    assert_eq!(held("B-101 (Honey Jar 500g)", "Stores"), 0.0);
+    assert_eq!(held("B-102", "Warehouse 2"), 0.0);
+    assert_eq!(held("B-102", "Stores"), 6.0);
+    assert_eq!(held("B-103", "Stores"), 10.0);
+    let ghee = get_stock_quantity(
+        &fyo,
+        "Ghee 1L",
+        None,
+        None,
+        None,
+        Some("B-101 (Ghee 1L)"),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(ghee, Some(5.0));
+
+    // The sale's row names its batch.
+    let sale = fyo.get_doc("SalesInvoice", Some("Sales 7")).unwrap();
+    let row = &sale.table("items")[0];
+    assert_eq!(row.get("batch"), Some(&text("B-102")));
+
+    let report = reconcile(&fyo, &plan);
+    for line in &report.stock {
+        assert!(line.matches(), "{line:?}");
+    }
+}

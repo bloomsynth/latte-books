@@ -17,6 +17,7 @@ pub struct Applied {
     pub accounts: usize,
     pub parties: usize,
     pub items: usize,
+    pub batches: usize,
     pub opening_docs: usize,
     /// The opening journal entry's name.
     pub journal: Option<String>,
@@ -146,6 +147,17 @@ fn write(
         fyo.get_new_doc("Item", item.values.clone())?.sync(fyo)?;
         applied.items += 1;
         step(progress);
+    }
+    for batch in &plan.batches.new {
+        let mut values = values([("name", text(&batch.name)), ("item", text(&batch.item))]);
+        if let Some(date) = batch.dates.manufactured {
+            values.insert("manufactureDate".into(), text(&date.to_string()));
+        }
+        if let Some(date) = batch.dates.expiry {
+            values.insert("expiryDate".into(), text(&date.to_string()));
+        }
+        fyo.get_new_doc("Batch", values)?.sync(fyo)?;
+        applied.batches += 1;
     }
     let has_opening_bills = plan.opening_docs.iter().any(|d| {
         matches!(
@@ -305,16 +317,16 @@ fn write(
             ]),
         )?;
         for row in &plan.stock {
-            doc.push_row(
-                fyo,
-                "items",
-                values([
-                    ("item", text(&row.item)),
-                    ("toLocation", text(&row.location)),
-                    ("quantity", DocValue::Number(row.quantity)),
-                    ("rate", DocValue::Number((row.rate * 100.0).round() / 100.0)),
-                ]),
-            )?;
+            let mut values = values([
+                ("item", text(&row.item)),
+                ("toLocation", text(&row.location)),
+                ("quantity", DocValue::Number(row.quantity)),
+                ("rate", DocValue::Number((row.rate * 100.0).round() / 100.0)),
+            ]);
+            if let Some(batch) = &row.batch {
+                values.insert("batch".into(), text(batch));
+            }
+            doc.push_row(fyo, "items", values)?;
         }
         doc.sync(fyo)?;
         doc.submit(fyo)?;
@@ -364,6 +376,9 @@ fn write(
             }
             if let Some(to) = &row.to {
                 values.insert("toLocation".into(), text(to));
+            }
+            if let Some(batch) = &row.batch {
+                values.insert("batch".into(), text(batch));
             }
             doc.push_row(fyo, "items", values)?;
         }
@@ -494,6 +509,9 @@ fn invoice_doc(
         )?;
         if let Some(description) = &row.description {
             doc.set_child(fyo, "items", idx, "description", text(description))?;
+        }
+        if let Some(batch) = &row.batch {
+            doc.set_child(fyo, "items", idx, "batch", text(batch))?;
         }
     }
     Ok(doc)
