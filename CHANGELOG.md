@@ -17,6 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Improvements
+
+- **Updating shows its progress:** the sidebar and Settings → System show each step of an
+  update, how much of it has downloaded, and, if it fails, which step failed and why, with
+  a link to try again.
+
 ## [0.1.0-beta.12] - 2026-12-11
 
 Coming from Tally? Import from Tally brings your whole company across, with its
