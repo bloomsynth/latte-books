@@ -10,9 +10,21 @@ use crate::reports::account_report::{
 };
 use crate::reports::{Column, Filter, FilterValue, Report, ReportRow};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct BalanceSheet {
     pub base: AccountReport,
+}
+
+impl Default for BalanceSheet {
+    /// Each column is the balance at the end of its period.
+    fn default() -> Self {
+        Self {
+            base: AccountReport {
+                cumulative: true,
+                ..AccountReport::default()
+            },
+        }
+    }
 }
 
 impl BalanceSheet {

@@ -9,6 +9,9 @@
 // - The default fiscal year is the one today is in. Books takes the one starting this
 //   calendar year, which for an April–March year is next year's until April, and two
 //   years for a January–December one.
+// - The Balance Sheet shows each account's balance as at the end of each period, from
+//   all entries before it. Books adds up only the entries inside each period, so a
+//   month with no entries shows an empty Balance Sheet.
 
 use indexmap::IndexMap;
 use jiff::civil::Date;
@@ -184,6 +187,10 @@ pub struct AccountReport {
     pub to_year: Option<i16>,
     pub consolidate_columns: bool,
     pub hide_group_amounts: bool,
+    /// Whether each period's value is the balance as at its end, counting every entry
+    /// before it (the Balance Sheet), rather than what the period's own entries add up
+    /// to (Profit And Loss).
+    pub cumulative: bool,
     /// `_dateRanges`, latest first.
     pub date_ranges: Vec<DateRange>,
 }
@@ -199,6 +206,7 @@ impl Default for AccountReport {
             to_year: None,
             consolidate_columns: false,
             hide_group_amounts: false,
+            cumulative: false,
             date_ranges: Vec::new(),
         }
     }
@@ -275,15 +283,21 @@ impl AccountReport {
     pub fn query_filters(&self, fyo: &Fyo) -> QueryFilter {
         let (from_date, to_date) = self.from_and_to_dates(fyo);
         let mut filters = QueryFilter::new();
-        filters.insert(
-            "date".to_owned(),
+        let before_end = (
+            "<".to_owned(),
+            FilterOperand::One(DbFilterValue::Text(to_date.to_string())),
+        );
+        let date_filter = if self.cumulative {
+            DbFilter::Op(before_end.0, before_end.1)
+        } else {
             DbFilter::Two(
-                "<".to_owned(),
-                FilterOperand::One(DbFilterValue::Text(to_date.to_string())),
+                before_end.0,
+                before_end.1,
                 ">=".to_owned(),
                 FilterOperand::One(DbFilterValue::Text(from_date.to_string())),
-            ),
-        );
+            )
+        };
+        filters.insert("date".to_owned(), date_filter);
         filters.insert(
             "reverted".to_owned(),
             DbFilter::Equals(DbFilterValue::Bool(false)),
@@ -435,31 +449,57 @@ impl AccountReport {
         for (account, entries) in map {
             let mut value_map: ValueMap = vec![None; self.date_ranges.len()];
             for entry in entries {
-                let Some(key) = self.range_index(entry) else {
-                    continue;
-                };
-                let total = value_map[key]
-                    .clone()
-                    .unwrap_or_else(|| RangeValue::zero(fyo));
-                let zero = fyo.pesa().zero();
-                let balance = entry
-                    .debit
-                    .as_ref()
-                    .unwrap_or(&zero)
-                    .sub(entry.credit.as_ref().unwrap_or(&zero))?;
-                let credit_balanced = accounts
-                    .get(&entry.account)
-                    .is_some_and(|a| is_credit(&a.root_type));
-                let balance = if credit_balanced {
-                    total.balance.sub(&balance)?
-                } else {
-                    total.balance.add(&balance)?
-                };
-                value_map[key] = Some(RangeValue { balance, ..total });
+                for key in self.range_indexes(entry) {
+                    self.add_to_range(fyo, accounts, &mut value_map, key, entry)?;
+                }
             }
             out.insert(account.clone(), value_map);
         }
         Ok(out)
+    }
+
+    /// The positions of the ranges `entry` counts in: the one it falls in, or for a
+    /// cumulative report every range ending after it.
+    fn range_indexes(&self, entry: &LedgerEntry) -> Vec<usize> {
+        if !self.cumulative {
+            return self.range_index(entry).into_iter().collect();
+        }
+        let Some(date) = entry.date.map(utc_date) else {
+            return Vec::new();
+        };
+        (0..self.date_ranges.len())
+            .filter(|&i| date < self.date_ranges[i].to_date)
+            .collect()
+    }
+
+    /// Adds `entry` to the balance of range `key`.
+    fn add_to_range(
+        &self,
+        fyo: &Fyo,
+        accounts: &IndexMap<String, Account>,
+        value_map: &mut ValueMap,
+        key: usize,
+        entry: &LedgerEntry,
+    ) -> Result<(), Error> {
+        let total = value_map[key]
+            .clone()
+            .unwrap_or_else(|| RangeValue::zero(fyo));
+        let zero = fyo.pesa().zero();
+        let balance = entry
+            .debit
+            .as_ref()
+            .unwrap_or(&zero)
+            .sub(entry.credit.as_ref().unwrap_or(&zero))?;
+        let credit_balanced = accounts
+            .get(&entry.account)
+            .is_some_and(|a| is_credit(&a.root_type));
+        let balance = if credit_balanced {
+            total.balance.sub(&balance)?
+        } else {
+            total.balance.add(&balance)?
+        };
+        value_map[key] = Some(RangeValue { balance, ..total });
+        Ok(())
     }
 
     /// `getRowFromAccountListNode`.

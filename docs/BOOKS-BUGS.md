@@ -220,6 +220,18 @@ what Books already saved is left as it is.
 - **In Latte:** they default to the fiscal year today is in.
 - **How we know:** from the code.
 
+### The Balance Sheet shows only the period's entries
+
+- **In Books:** each Balance Sheet column adds up only the entries dated inside its
+  period, so a month with no entries shows "No Values to be Displayed", and a fiscal
+  year leaves out the opening balances posted before it.
+- **What it does to your books:** the Balance Sheet never shows what you own and owe,
+  only how it moved.
+- **In Latte:** each column is the balance at the end of its period, from every entry
+  up to then.
+- **How we know:** seen in Latte 0.1.0-beta.12, which copied it, 2026-12-11.
+- **Test:** `the_balance_sheet_shows_balances_at_each_periods_end`.
+
 ### The Trial Balance's closing isn't the closing
 
 - **In Books:** the closing columns show the entries after the To Date, not the opening

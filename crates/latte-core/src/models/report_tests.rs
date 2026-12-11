@@ -229,6 +229,28 @@ fn the_balance_sheet_totals_assets_and_liabilities() {
 }
 
 #[test]
+fn the_balance_sheet_shows_balances_at_each_periods_end() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut report = BalanceSheet::default();
+    // May has no entries of its own; its column still shows what April left.
+    report.set("toDate", FilterValue::Date(date(2025, 5, 31)));
+    report.set("count", FilterValue::Int(2));
+
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert!(rows.contains(&line(&["Debtors", "₹ 354.00", "₹ 354.00"])));
+    assert!(rows.contains(&line(&["Cash", "₹ -50.00", "₹ -50.00"])));
+    assert!(rows.contains(&line(&["Total Asset (Debit)", "₹ 304.00", "₹ 304.00"])));
+
+    // A month after every entry still shows the balances.
+    let mut report = BalanceSheet::default();
+    report.set("toDate", FilterValue::Date(date(2025, 12, 31)));
+    report.set("count", FilterValue::Int(1));
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert!(rows.contains(&line(&["Debtors", "₹ 354.00"])));
+}
+
+#[test]
 fn the_trial_balance_closes_with_the_opening_plus_the_period() {
     let fyo = ledger();
     let formatter = Formatter::new(&fyo).unwrap();
