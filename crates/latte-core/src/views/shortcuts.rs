@@ -38,7 +38,7 @@ const fn s(keys: &'static [&'static str], description: &'static str) -> Shortcut
 /// The groups, as Books lists them, with Latte's keyboard-first keys added: the New
 /// Entries and Report groups are Latte's own. The descriptions of Entry's Save and Delete
 /// are Books' sentences joined with a space.
-pub const GROUPS: [ShortcutGroup; 8] = [
+pub const GROUPS: [ShortcutGroup; 9] = [
     ShortcutGroup {
         label: "Global",
         description: "Applicable anywhere in Latte Books",
@@ -122,6 +122,7 @@ pub const GROUPS: [ShortcutGroup; 8] = [
                 "Create a new entry from the text typed in a link field",
             ),
             s(&["F2"], "Go to the date"),
+            s(&[ALT, DOWN], "Open or close a date field's calendar"),
             s(
                 &[PMOD, "R"],
                 "In a text field, repeat what the last entry of this type has there",
@@ -144,6 +145,23 @@ pub const GROUPS: [ShortcutGroup; 8] = [
                 &[ESC],
                 "Leave the entry, asking first if it has unsaved changes",
             ),
+        ],
+    },
+    // Latte's own: Books uses the browser's date picker.
+    ShortcutGroup {
+        label: "Calendar",
+        description: "Applicable when a date field's calendar is open, in an entry, a report or the setup wizard",
+        shortcuts: &[
+            s(&[LEFT, RIGHT], "Go to the day before or after"),
+            s(&[UP, DOWN], "Go to the same day a week before or after"),
+            s(&[PAGE_UP, PAGE_DOWN], "Go to the month before or after"),
+            s(
+                &[SHIFT, PAGE_UP, PAGE_DOWN],
+                "Go to the year before or after",
+            ),
+            s(&["Home", "End"], "Go to the first or last day of the month"),
+            s(&[ENTER], "Pick the day"),
+            s(&[ESC], "Close the calendar"),
         ],
     },
     ShortcutGroup {
@@ -524,6 +542,7 @@ mod tests {
                 "Global",
                 "New Entries",
                 "Entry",
+                "Calendar",
                 "List View",
                 "Report",
                 "Quick Search",
@@ -531,8 +550,8 @@ mod tests {
                 "Point of Sale"
             ]
         );
-        assert_eq!(GROUPS[5].shortcuts.len(), 6);
-        assert_eq!(GROUPS[7].shortcuts.len(), 10);
+        assert_eq!(GROUPS[6].shortcuts.len(), 6);
+        assert_eq!(GROUPS[8].shortcuts.len(), 10);
     }
 
     #[test]

@@ -5,7 +5,10 @@
 //! saves it in `Documents\Frappe Books`.
 //!
 //! Differences from Books:
-//! - Dates are typed as YYYY-MM-DD.
+//! - Dates are typed as YYYY-MM-DD, or picked in the calendar of `date_picker.rs`,
+//!   which a click on the field or Alt+↓ opens. A line under them says what they are.
+//! - The fiscal year is filled in before a country is picked: the calendar year, until the
+//!   country gives its own.
 //! - When a file of that name exists, a new file with the time in its name is made. Books
 //!   asks whether to overwrite the existing file.
 //! - A Theme section picks the app's theme, as Settings' Appearance tab does.
@@ -25,6 +28,7 @@ use jiff::civil::Date;
 use latte_core::setup::{self, COA_LIST, SetupWizardOptions};
 
 use crate::attach_image;
+use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker, opens_picker};
 use crate::link::{LinkInput, LinkOption, LinkPicked};
 use crate::session;
 use crate::widgets::{error_message, field_label};
@@ -49,6 +53,8 @@ pub struct SetupWizard {
     chart: Entity<LinkInput>,
     start: Entity<InputState>,
     end: Entity<InputState>,
+    /// The calendar open under a fiscal year date: the start (`true`) or the end.
+    picker: Option<(bool, Entity<DatePicker>, [Subscription; 2])>,
     error: Option<String>,
     /// The company logo picked, and its picture.
     logo: Option<(String, std::sync::Arc<Image>)>,
@@ -130,30 +136,77 @@ impl SetupWizard {
             },
         ));
 
-        let start = cx.new(|cx| InputState::new(window, cx).placeholder("Fiscal Year Start Date"));
-        let end = cx.new(|cx| InputState::new(window, cx).placeholder("Fiscal Year End Date"));
-        for state in [&start, &end] {
+        // The calendar year until a country gives its own fiscal year.
+        let options = SetupWizardOptions::for_country("", setup::today());
+        let date_input = |date: Date, window: &mut Window, cx: &mut Context<Self>| {
+            cx.new(|cx| {
+                let mut state = InputState::new(window, cx).placeholder("YYYY-MM-DD");
+                state.set_value(date_text(date), window, cx);
+                state
+            })
+        };
+        let start = date_input(options.fiscal_year_start, window, cx);
+        let end = date_input(options.fiscal_year_end, window, cx);
+        for (is_start, state) in [(true, &start), (false, &end)] {
             subscriptions.push(cx.subscribe_in(
                 state,
                 window,
-                |this, _, event: &InputEvent, _, cx| match event {
+                move |this, _, event: &InputEvent, _, cx| match event {
                     InputEvent::Blur => {
                         let _ = this.read_dates(cx);
+                        if this.picker_for(is_start) {
+                            this.picker = None;
+                        }
+                        cx.notify();
                     }
-                    InputEvent::Change => cx.notify(),
+                    // A date typed rather than picked: the calendar gets out of the way.
+                    InputEvent::Change => {
+                        if this.picker_for(is_start) {
+                            this.picker = None;
+                        }
+                        cx.notify();
+                    }
                     _ => {}
                 },
             ));
         }
+        // The calendar's keys, before the date input takes them: Alt+↓ opens it, and while
+        // it is open the arrows, PageUp, PageDown, Home, End, Enter and Esc work it.
+        let this = cx.entity().downgrade();
+        subscriptions.push(cx.intercept_keystrokes(move |event, window, cx| {
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let Some(is_start) = this.focused_date(window, cx) else {
+                    return;
+                };
+                let k = &event.keystroke;
+                let taken = if opens_picker(k) {
+                    this.toggle_picker(is_start, window, cx);
+                    true
+                } else if let Some((_, picker, _)) =
+                    this.picker.as_ref().filter(|(s, ..)| *s == is_start)
+                {
+                    picker.clone().update(cx, |picker, cx| picker.key(k, cx))
+                } else {
+                    false
+                };
+                if taken {
+                    cx.stop_propagation();
+                }
+            });
+        }));
 
         Self {
-            options: SetupWizardOptions::for_country("", setup::today()),
+            options,
             texts,
             country,
             currency,
             chart,
             start,
             end,
+            picker: None,
             error: None,
             logo: None,
             _subscriptions: subscriptions,
@@ -187,6 +240,7 @@ impl SetupWizard {
             .update(cx, |input, cx| input.set_value(start, window, cx));
         self.end
             .update(cx, |input, cx| input.set_value(end, window, cx));
+        self.picker = None;
         self.options = options;
         cx.notify();
     }
@@ -205,7 +259,92 @@ impl SetupWizard {
         if let Ok(end) = end {
             self.options.fiscal_year_end = end;
         }
-        start.and(end).map(|_| ())
+        let (start, end) = (start?, end?);
+        if end <= start {
+            return Err(format!(
+                "Fiscal Year End Date ({end}) must be after the Start Date ({start})"
+            ));
+        }
+        Ok(())
+    }
+
+    fn date_state(&self, is_start: bool) -> &Entity<InputState> {
+        if is_start { &self.start } else { &self.end }
+    }
+
+    /// The calendar is open under this date.
+    fn picker_for(&self, is_start: bool) -> bool {
+        self.picker.as_ref().is_some_and(|(s, ..)| *s == is_start)
+    }
+
+    /// The fiscal year date the keyboard is in: the start (`true`) or the end.
+    fn focused_date(&self, window: &Window, cx: &App) -> Option<bool> {
+        [true, false].into_iter().find(|is_start| {
+            self.date_state(*is_start)
+                .focus_handle(cx)
+                .is_focused(window)
+        })
+    }
+
+    /// `showPicker()`: the calendar under a fiscal year date, on the date typed there.
+    fn open_picker(&mut self, is_start: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_for(is_start) {
+            return;
+        }
+        let text = self.date_state(is_start).read(cx).value().trim().to_owned();
+        let value = text
+            .parse::<Date>()
+            .ok()
+            .map(|d| d.to_datetime(jiff::civil::Time::midnight()));
+        let picker = cx.new(|_| DatePicker::new(value, false));
+        let picked = cx.subscribe_in(
+            &picker,
+            window,
+            move |this, _, event: &DatePicked, window, cx| {
+                let date = event.0.map(|d| d.date());
+                let text = date.map(|d| d.to_string()).unwrap_or_default();
+                this.date_state(is_start)
+                    .clone()
+                    .update(cx, |input, cx| input.set_value(text, window, cx));
+                if let Some(date) = date {
+                    if is_start {
+                        this.options.fiscal_year_start = date;
+                    } else {
+                        this.options.fiscal_year_end = date;
+                    }
+                }
+                this.error = None;
+                cx.notify();
+            },
+        );
+        let closed = cx.subscribe_in(
+            &picker,
+            window,
+            move |this, sender, _: &PickerClosed, _, cx| {
+                // Only the calendar still open: one closed already can report it late.
+                if this.picker.as_ref().is_some_and(|(_, p, _)| p == sender) {
+                    this.picker = None;
+                    cx.notify();
+                }
+            },
+        );
+        self.picker = Some((is_start, picker, [picked, closed]));
+        cx.notify();
+    }
+
+    /// A click on the calendar icon, or Alt+↓: the calendar opens (or closes, if open), and
+    /// the date's input takes the keyboard, so a date can be typed instead.
+    fn toggle_picker(&mut self, is_start: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_for(is_start) {
+            self.picker = None;
+            cx.notify();
+            return;
+        }
+        let state = self.date_state(is_start).clone();
+        if !state.focus_handle(cx).is_focused(window) {
+            state.update(cx, |input, cx| input.focus(window, cx));
+        }
+        self.open_picker(is_start, window, cx);
     }
 
     /// The logo's upload, or its clear when there is one (`AttachImage.vue`).
@@ -369,6 +508,61 @@ impl Render for SetupWizard {
                 .into_any_element()
         };
         let empty = |state: &Entity<InputState>, cx: &App| state.read(cx).value().trim().is_empty();
+        // A fiscal year date: its input, the calendar icon, and the calendar when open.
+        let date = |is_start: bool, window: &Window, cx: &mut Context<Self>| {
+            let state = self.date_state(is_start).clone();
+            let focused = state.focus_handle(cx).is_focused(window);
+            let empty = empty(&state, cx);
+            let picker = self
+                .picker
+                .as_ref()
+                .filter(|(s, ..)| *s == is_start)
+                .map(|(_, picker, _)| anchored_picker(picker, cx));
+            let id = if is_start { "fy-start" } else { "fy-end" };
+            div()
+                .v_flex()
+                .relative()
+                .w_full()
+                .child(
+                    control_frame(false, focused)
+                        .id(id)
+                        // A click in the field opens the calendar, as in a form; the
+                        // input still takes the click, to type a date instead.
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                this.open_picker(is_start, window, cx)
+                            }),
+                        )
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                Input::new(&state)
+                                    .appearance(false)
+                                    .h(px(32.))
+                                    .px_3()
+                                    .text_13(),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .id((id, 1u32))
+                                .flex_none()
+                                // Clear of the red mark of an empty field.
+                                .mr(px(if empty { 20. } else { 12. }))
+                                .cursor_pointer()
+                                .child(books::icon("calendar", px(16.), gray(600)))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.toggle_picker(is_start, window, cx);
+                                        cx.stop_propagation();
+                                    }),
+                                ),
+                        ),
+                )
+                .children(picker)
+                .into_any_element()
+        };
         let picked = |link: &Entity<LinkInput>, cx: &App| link.read(cx).value().is_some();
         for link in [&self.country, &self.currency, &self.chart] {
             let mandatory = !picked(link, cx);
@@ -451,16 +645,26 @@ impl Render for SetupWizard {
             ),
             labelled(
                 "Fiscal Year Start Date",
-                text(&self.start, window, cx),
+                date(true, window, cx),
                 empty(&self.start, cx),
                 cx,
             ),
             labelled(
                 "Fiscal Year End Date",
-                text(&self.end, window, cx),
+                date(false, window, cx),
                 empty(&self.end, cx),
                 cx,
             ),
+            // What the two dates are, and how to give them.
+            div()
+                .col_span(2)
+                .mt(px(-8.))
+                .text_12()
+                .text_color(gray(600))
+                .child(t(
+                    "Your accounting year: the day it starts and the day it ends, such as 1 April to 31 March in India. Pick them in the calendar (click the field, or Alt+↓), or type them as YYYY-MM-DD.",
+                ))
+                .into_any_element(),
         ];
 
         div()

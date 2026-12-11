@@ -746,6 +746,21 @@ what Books already saved is left as it is.
 - **How we know:** from the code.
 - **Test:** `a_purchase_invoice_marks_its_card_done_and_a_sales_invoice_doesnt`.
 
+## New company
+
+### The setup wizard's fiscal year can start next year
+
+- **In Books:** the setup wizard counts the fiscal year back a year only in January to
+  March, as for an April year. A country whose year starts in July or October (Australia,
+  Pakistan, Thailand) gets next year's from April until the year starts; and a year that
+  ends on 28 February (South Africa) misses 29 February in a leap year.
+- **What it does to your books:** a new company's first fiscal year starts months ahead,
+  so the entries made now fall before it, unless the date is noticed and changed.
+- **In Latte:** the year is the one today is in, and it ends a day before the same date
+  a year on.
+- **How we know:** from the code.
+- **Test:** `the_wizard_fills_in_what_the_country_has`.
+
 ## Create Demo
 
 ### The demo company's fiscal year ends on 1 April
