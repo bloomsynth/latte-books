@@ -713,6 +713,7 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
 
     // Opening balances.
     let mut journal: IndexMap<String, Amount> = IndexMap::new();
+    let mut stock_ledgers: Vec<String> = Vec::new();
     for (ledger, amount) in &balances.ledgers {
         if party_of.contains_key(ledger) {
             continue;
@@ -736,16 +737,25 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             .entry(account)
             .or_default()
             .push(ledger.clone());
-        if books.ledger_nature(ledger) == Nature::Stock {
-            plan.note(
-                Level::Warning,
-                format!(
-                    "Ledger {ledger} holds stock value as well as the items; check Stock In Hand."
-                ),
-            );
+        if books.ledger_nature(ledger) == Nature::Stock && *amount != 0 {
+            stock_ledgers.push(ledger.clone());
         }
     }
-    let stock_value = balances.stock_value();
+    // A stock ledger with a balance of its own is how the other app keeps stock when its
+    // accounts aren't tied to the items: the ledger is then the stock's value in the
+    // books, and the items' value isn't counted again.
+    let stock_value = if stock_ledgers.is_empty() {
+        balances.stock_value()
+    } else {
+        plan.note(
+            Level::Info,
+            format!(
+                "Stock's value in the accounts is what {} holds, as the items' value isn't tied to the accounts there; the items' stock comes across without posting to the ledger.",
+                stock_ledgers.join(", ")
+            ),
+        );
+        0
+    };
     if stock_value != 0 {
         *journal.entry(plan.stock_account.clone()).or_default() += stock_value;
         *plan.expected.entry(plan.stock_account.clone()).or_default() += stock_value;
@@ -799,8 +809,11 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
     // of this year's cost of goods.
     let total: Amount = journal.values().sum();
     if total != 0 {
-        let year_start = balances.year_start_stock;
-        let change = stock_value - year_start;
+        let change = if stock_ledgers.is_empty() {
+            stock_value - balances.year_start_stock
+        } else {
+            0
+        };
         let account = if change != 0 && change == total {
             plan.note(
                 Level::Info,

@@ -21,6 +21,8 @@ The 0.1.0-beta.4 section is the example to follow.
 
 - **Import from Tally:** a sale or purchase that charged no GST stays untaxed, instead of
   getting its items' GST added.
+- **Import from Tally:** a company that keeps its stock's value in a Stock-in-Hand ledger by
+  hand no longer has that stock counted twice.
 
 ## [0.1.0-beta.12] - 2026-12-11
 

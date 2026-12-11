@@ -471,3 +471,38 @@ fn a_sale_charged_no_tax_stays_untaxed() {
     let report = reconcile(&fyo, &plan);
     assert!(report.matches(), "{report:#?}");
 }
+
+#[test]
+fn a_stock_ledger_with_a_balance_is_the_stock_in_the_accounts() {
+    let file = TempFile::new("migrate-stock-ledger");
+    let mut fyo = indian_company(&file);
+    let mut books = sample();
+    // Kept by hand, as when the accounts aren't tied to the items: here it holds what
+    // the items do.
+    books.read(&wrapped(
+        "All Masters",
+        r#"<TALLYMESSAGE><LEDGER NAME="Closing Stock" ACTION="Create">
+         <PARENT>Stock-in-Hand</PARENT><OPENINGBALANCE>-70000.00</OPENINGBALANCE>
+        </LEDGER></TALLYMESSAGE>"#,
+    ));
+    let plan = plan(&fyo, &books, &options(date(2026, 4, 1)));
+    assert!(
+        plan.warnings().all(|n| !n.text.contains("differ by")),
+        "{:?}",
+        plan.notes
+    );
+    let line = |account: &str| {
+        plan.journal
+            .iter()
+            .find(|(a, _)| a == account)
+            .map(|(_, v)| *v)
+    };
+    assert_eq!(line("Closing Stock"), Some(7_000_000));
+    assert_eq!(line("Stock In Hand"), None);
+    // The items still bring their stock.
+    assert!(!plan.stock.is_empty());
+
+    apply(&mut fyo, &plan, &mut |_, _| {}).unwrap();
+    let report = reconcile(&fyo, &plan);
+    assert!(report.matches(), "{report:#?}");
+}

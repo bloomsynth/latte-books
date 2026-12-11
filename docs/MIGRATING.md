@@ -68,9 +68,12 @@ centres, order vouchers and payroll.
 5. Press **Import**. Everything is written at once, or nothing is if anything fails.
 
 Stock movements don't post to the ledger, as stock doesn't in Tally: Stock In Hand keeps
-its opening value, and the items' stock is what changes. Goods move at their average
-cost. Latte Books doesn't let a location's stock go below nil, so when Tally sent out
-more than a godown held, the extra is left out and the review says so.
+its opening value, and the items' stock is what changes. If you keep the stock's value in
+a ledger under Stock-in-Hand yourself (with accounts not integrated with inventory), that
+ledger is the stock's value in the accounts, and the items bring only their quantities
+and cost. Goods move at their average cost. Latte Books doesn't let a location's stock go
+below nil, so when Tally sent out more than a godown held, the extra is left out and the
+review says so.
 
 Batches are turned on when any item has them. Each batch keeps its name, unless two
 items have a batch of the same name: then both get the item's name after it, as
