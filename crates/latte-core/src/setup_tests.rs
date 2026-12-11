@@ -2,7 +2,7 @@ use jiff::civil::date;
 use latte_db::DocValue;
 
 use crate::Fyo;
-use crate::setup::{SetupWizardOptions, fiscal_year, setup_instance};
+use crate::setup::{SetupWizardOptions, fiscal_year_end, fiscal_year_start, setup_instance};
 use crate::tests::{map, text};
 
 /// A new company file in the temp folder, removed when dropped.
@@ -58,16 +58,28 @@ fn the_wizard_fills_in_what_the_country_has() {
     assert_eq!(options.currency, "CHF");
     assert_eq!(options.chart_of_accounts, "Standard Chart of Accounts");
 
-    // In January to March, the year started last year.
+    // A country without a fiscal year of its own: the calendar year.
+    assert_eq!(options.fiscal_year_start, date(2026, 1, 1));
+    assert_eq!(options.fiscal_year_end, date(2026, 12, 31));
+    let options = SetupWizardOptions::for_country("", date(2026, 10, 23));
+    assert_eq!(options.fiscal_year_start, date(2026, 1, 1));
+    assert_eq!(options.fiscal_year_end, date(2026, 12, 31));
+
+    // In January to March, India's year started last year.
+    let options = SetupWizardOptions::for_country("India", date(2026, 2, 1));
+    assert_eq!(options.fiscal_year_start, date(2025, 4, 1));
+    assert_eq!(options.fiscal_year_end, date(2026, 3, 31));
+    // A July year is the one today is in, in May too.
+    let options = SetupWizardOptions::for_country("Australia", date(2026, 5, 1));
+    assert_eq!(options.fiscal_year_start, date(2025, 7, 1));
+    assert_eq!(options.fiscal_year_end, date(2026, 6, 30));
     assert_eq!(
-        fiscal_year("04-01", true, date(2026, 2, 1)),
-        Some(date(2025, 4, 1))
+        fiscal_year_start("07-01", date(2026, 7, 1)),
+        Some(date(2026, 7, 1))
     );
-    assert_eq!(
-        fiscal_year("03-31", false, date(2026, 2, 1)),
-        Some(date(2026, 3, 31))
-    );
-    assert_eq!(fiscal_year("", true, date(2026, 2, 1)), None);
+    assert_eq!(fiscal_year_start("", date(2026, 2, 1)), None);
+    // A year from 1 March ends on the last day of February, 29th in a leap year.
+    assert_eq!(fiscal_year_end(date(2027, 3, 1)), Some(date(2028, 2, 29)));
 }
 
 #[test]

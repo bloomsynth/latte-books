@@ -52,13 +52,17 @@ pub struct SetupWizardOptions {
 
 impl SetupWizardOptions {
     /// The wizard's values for a country, as its formulas fill them in on `today`: the
-    /// currency, the chart of accounts and, where the country has one, the fiscal year.
+    /// currency, the chart of accounts and the fiscal year today is in (the calendar
+    /// year where the country has none of its own).
     pub fn for_country(country: &str, today: Date) -> Self {
         let info = country_info().get(country);
         let field = |key: &str| info.and_then(|info| info.get(key)?.as_str());
-        let fiscal_year_start =
-            field("fiscal_year_start").and_then(|d| fiscal_year(d, true, today));
-        let fiscal_year_end = field("fiscal_year_end").and_then(|d| fiscal_year(d, false, today));
+        // A country without a fiscal year of its own keeps the calendar year.
+        let fiscal_year_start = field("fiscal_year_start")
+            .and_then(|d| fiscal_year_start(d, today))
+            .unwrap_or_else(|| today.first_of_year());
+        let fiscal_year_end =
+            fiscal_year_end(fiscal_year_start).unwrap_or_else(|| today.last_of_year());
         Self {
             logo: None,
             company_name: String::new(),
@@ -67,8 +71,8 @@ impl SetupWizardOptions {
             email: String::new(),
             bank_name: String::new(),
             currency: setup_currency(country).unwrap_or_default(),
-            fiscal_year_start: fiscal_year_start.unwrap_or(Date::constant(1, 1, 1)),
-            fiscal_year_end: fiscal_year_end.unwrap_or(Date::constant(1, 1, 1)),
+            fiscal_year_start,
+            fiscal_year_end,
             chart_of_accounts: setup_chart_of_accounts(country).unwrap_or_default(),
         }
     }
@@ -148,18 +152,23 @@ fn setup_chart_of_accounts(country: &str) -> Option<String> {
     Some(found.unwrap_or(&COA_LIST[0]).0.to_owned())
 }
 
-/// `getFiscalYear`: a fiscal year's start or end ("MM-dd") as of `today`. In January to
-/// March the year is the one that started last year.
-pub fn fiscal_year(date: &str, is_start: bool, today: Date) -> Option<Date> {
-    let (month, day) = date.split_once('-')?;
+/// `getFiscalYear`, for a fiscal year that starts on `start` ("MM-dd"): the start of the
+/// one `today` is in. Books counts back a year only in January to March, so a year starting
+/// in July showed next July in May; here it is the last such day on or before `today`.
+pub fn fiscal_year_start(start: &str, today: Date) -> Option<Date> {
+    let (month, day) = start.split_once('-')?;
     let date = Date::new(today.year(), month.parse().ok()?, day.parse().ok()?).ok()?;
-    let early = [1, 2, 3].contains(&today.month());
-    let years = match (is_start, early) {
-        (true, true) => -1,
-        (false, false) => 1,
-        _ => 0,
-    };
-    date.checked_add(years.years()).ok()
+    if date > today {
+        date.checked_sub(1.year()).ok()
+    } else {
+        Some(date)
+    }
+}
+
+/// The last day of the fiscal year that starts on `start`: a day short of a year on, so a
+/// year starting 1 March ends on 29 February in a leap year.
+pub fn fiscal_year_end(start: Date) -> Option<Date> {
+    start.checked_add(1.year()).ok()?.checked_sub(1.day()).ok()
 }
 
 /// `setupInstance`: creates a company file at `path` and sets it up as the setup wizard
