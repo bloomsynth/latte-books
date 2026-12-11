@@ -63,6 +63,7 @@ once.
 | **Tab / Shift+Tab** | Move through the fields, checkboxes, form tabs and header buttons. |
 | **Ctrl+S** | Save, or submit an entry that's saved. |
 | **F2** | Go to the date. |
+| **Alt+↓** | In a date field, open its calendar (or close it). |
 | **Ctrl+R** | In a text field, type in what the last entry of this type has there, such as the narration of your last journal entry. |
 | **Ctrl+Enter** | Leave a long text field for the next field. |
 | **Alt+C** | In a link field, such as the customer, create a new one from what you typed. |
@@ -107,6 +108,21 @@ at a time.
 
 In Quick Search, Ctrl+1 to Ctrl+5 turn the Docs, List, Create, Report and Page filters on
 and off, and Esc closes it.
+
+## Dates
+
+Type a date as the field shows it, or as YYYY-MM-DD. To pick one instead, press
+**Alt+↓** in any date field (an entry's, a report's, or the fiscal year in Set up your
+organization) and its calendar opens, with the keyboard still in the field.
+
+| Key | What it does |
+| --- | --- |
+| **Left / Right** | The day before or after. |
+| **Up / Down** | The same day a week before or after. |
+| **PageUp / PageDown** | The month before or after. Shift+PageUp and Shift+PageDown, the year. |
+| **Home / End** | The first or last day of the month. |
+| **Enter** | Pick the day. The keyboard stays in the field, so Enter again goes on. |
+| **Esc** | Close the calendar. |
 
 ## Lists and reports
 
