@@ -1,0 +1,67 @@
+# Moving your books to Latte Books
+
+**Tools > Import Wizard** asks where your data is:
+
+- **Spreadsheet (CSV):** parties, items or documents, one kind at a time, from a template.
+- **Tally:** a whole company from TallyPrime or Tally.ERP 9, from its XML export.
+
+More apps can be added as sources. If yours isn't there, say which one in
+[GitHub Discussions](https://github.com/bloomsynth/latte-books/discussions).
+
+## From Tally
+
+The import brings the company as it stood on the day before your books start in Latte
+Books, then checks every balance against the files.
+
+### What comes across
+
+| From Tally | In Latte Books |
+| --- | --- |
+| Groups | Placed in Latte's chart of accounts (Sundry Debtors under Accounts Receivable, Duties & Taxes under Duties and Taxes, and so on). Your own groups become new group accounts |
+| Ledgers | Accounts, with their opening balance in one Opening Entry journal |
+| Party ledgers (debtors and creditors) | Customers and suppliers, with address, GSTIN and state |
+| Bills still open | Opening sales and purchase invoices, one per bill, so you can receive or pay against them |
+| Advances and on-account amounts | Opening payments |
+| GST ledgers | The CGST, SGST and IGST accounts |
+| Units, stock groups, godowns | Units, item groups, locations |
+| Stock items | Items with HSN, GST rate and price, and their stock on hand at the average cost |
+| Profit & Loss A/c | Reserves and Surplus, with the profit of the years before |
+
+Income and expense ledgers start the year at zero, as a new financial year does. If you
+start in the middle of a year, this year's income and expenses so far come across too.
+
+### What doesn't come across yet
+
+The vouchers themselves (each invoice, payment and journal), cost centres, batches,
+order vouchers and payroll. You keep them in Tally for the years before.
+
+### Steps
+
+1. In Tally, open the company and export two files as **XML (Data Interchange)**:
+   - **Masters:** Alt+G > Ledgers (Chart of Accounts), Alt+E > Current, set Type of
+     Master to All Masters, then export.
+   - **Day Book:** Alt+G > Day Book, Alt+F2 to show every day from the start of the
+     books, Alt+E > Current, set Type of Vouchers to All Vouchers, then export.
+2. In Latte Books, make a new company for the same country, then open
+   **Tools > Import Wizard > Import from Tally** and add both files.
+3. Pick the day your books start in Latte Books. The start of a financial year is the
+   easiest: balances are brought as they stood on the day before.
+4. Look at **Review**: where each of your own groups goes, and the notes. Change a
+   group's place if it should sit elsewhere.
+5. Press **Import**. Everything is written at once, or nothing is if anything fails.
+
+### Checking it
+
+After the import, a table shows every account, party and item with its balance in the
+files and in Latte Books, and a tick where they match. **Open Trial Balance** shows
+the opening trial balance, which should match the one in Tally on the day before your
+start date.
+
+Stock is valued at the average cost of what came in, so it can differ a little from
+Tally's value if Tally uses another method. The table shows both.
+
+### Feeling at home
+
+F4 to F9 start the same vouchers as in Tally (Contra, Payment, Receipt, Journal, Sales
+and Purchase), and the Retro theme looks like the screens you know. See
+[KEYBOARD.md](KEYBOARD.md) for every key.

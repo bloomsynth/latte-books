@@ -1,0 +1,711 @@
+<ENVELOPE>
+ <HEADER>
+  <TALLYREQUEST>Import Data</TALLYREQUEST>
+ </HEADER>
+ <BODY>
+  <IMPORTDATA>
+   <REQUESTDESC>
+    <REPORTNAME>All Masters</REPORTNAME>
+    <STATICVARIABLES>
+     <SVCURRENTCOMPANY>Kaveri Traders</SVCURRENTCOMPANY>
+    </STATICVARIABLES>
+   </REQUESTDESC>
+   <REQUESTDATA>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Capital Account" RESERVEDNAME="Capital Account" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Capital Account</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Reserves &amp; Surplus" RESERVEDNAME="Reserves &amp; Surplus" ACTION="Create">
+      <PARENT>Capital Account</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Reserves &amp; Surplus</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Current Assets" RESERVEDNAME="Current Assets" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Current Assets</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Bank Accounts" RESERVEDNAME="Bank Accounts" ACTION="Create">
+      <PARENT>Current Assets</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Bank Accounts</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Cash-in-Hand" RESERVEDNAME="Cash-in-Hand" ACTION="Create">
+      <PARENT>Current Assets</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Cash-in-Hand</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Deposits (Asset)" RESERVEDNAME="Deposits (Asset)" ACTION="Create">
+      <PARENT>Current Assets</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Deposits (Asset)</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Loans &amp; Advances (Asset)" RESERVEDNAME="Loans &amp; Advances (Asset)" ACTION="Create">
+      <PARENT>Current Assets</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Loans &amp; Advances (Asset)</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Stock-in-Hand" RESERVEDNAME="Stock-in-Hand" ACTION="Create">
+      <PARENT>Current Assets</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Stock-in-Hand</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Sundry Debtors" RESERVEDNAME="Sundry Debtors" ACTION="Create">
+      <PARENT>Current Assets</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Sundry Debtors</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Current Liabilities" RESERVEDNAME="Current Liabilities" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Current Liabilities</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Duties &amp; Taxes" RESERVEDNAME="Duties &amp; Taxes" ACTION="Create">
+      <PARENT>Current Liabilities</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Duties &amp; Taxes</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Provisions" RESERVEDNAME="Provisions" ACTION="Create">
+      <PARENT>Current Liabilities</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Provisions</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Sundry Creditors" RESERVEDNAME="Sundry Creditors" ACTION="Create">
+      <PARENT>Current Liabilities</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Sundry Creditors</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Loans (Liability)" RESERVEDNAME="Loans (Liability)" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Loans (Liability)</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Bank OD A/c" RESERVEDNAME="Bank OD A/c" ACTION="Create">
+      <PARENT>Loans (Liability)</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Bank OD A/c</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Secured Loans" RESERVEDNAME="Secured Loans" ACTION="Create">
+      <PARENT>Loans (Liability)</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Secured Loans</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Unsecured Loans" RESERVEDNAME="Unsecured Loans" ACTION="Create">
+      <PARENT>Loans (Liability)</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Unsecured Loans</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Fixed Assets" RESERVEDNAME="Fixed Assets" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Fixed Assets</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Investments" RESERVEDNAME="Investments" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Investments</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Misc. Expenses (ASSET)" RESERVEDNAME="Misc. Expenses (ASSET)" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Misc. Expenses (ASSET)</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Suspense A/c" RESERVEDNAME="Suspense A/c" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Suspense A/c</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Branch / Divisions" RESERVEDNAME="Branch / Divisions" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Branch / Divisions</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Sales Accounts" RESERVEDNAME="Sales Accounts" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Sales Accounts</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Purchase Accounts" RESERVEDNAME="Purchase Accounts" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Purchase Accounts</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Direct Incomes" RESERVEDNAME="Direct Incomes" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Direct Incomes</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Direct Expenses" RESERVEDNAME="Direct Expenses" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Direct Expenses</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Indirect Incomes" RESERVEDNAME="Indirect Incomes" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Indirect Incomes</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Indirect Expenses" RESERVEDNAME="Indirect Expenses" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+      <NAME.LIST TYPE="String">
+       <NAME>Indirect Expenses</NAME>
+      </NAME.LIST>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Mumbai Customers" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Sundry Debtors</PARENT>
+      <ISREVENUE>No</ISREVENUE>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GROUP NAME="Office Expenses" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Indirect Expenses</PARENT>
+      <ISREVENUE>Yes</ISREVENUE>
+     </GROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Sales" RESERVEDNAME="Sales" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Purchase" RESERVEDNAME="Purchase" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Receipt" RESERVEDNAME="Receipt" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Payment" RESERVEDNAME="Payment" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Contra" RESERVEDNAME="Contra" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Journal" RESERVEDNAME="Journal" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="Sales Order" RESERVEDNAME="Sales Order" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHERTYPE NAME="GST Sales" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Sales</PARENT>
+     </VOUCHERTYPE>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <UNIT NAME="Nos" RESERVEDNAME="" ACTION="Create">
+      <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>
+      <DECIMALPLACES>0</DECIMALPLACES>
+     </UNIT>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GODOWN NAME="Main Location" RESERVEDNAME="Main Location" ACTION="Create">
+      <PARENT/>
+     </GODOWN>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <GODOWN NAME="Warehouse 2" RESERVEDNAME="" ACTION="Create">
+      <PARENT/>
+     </GODOWN>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKGROUP NAME="Bottles &amp; Boxes" RESERVEDNAME="" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+     </STOCKGROUP>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="Steel Bottle 1L" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Bottles &amp; Boxes</PARENT>
+      <GSTAPPLICABLE>&#4; Applicable</GSTAPPLICABLE>
+      <GSTTYPEOFSUPPLY>Goods</GSTTYPEOFSUPPLY>
+      <BASEUNITS>Nos</BASEUNITS>
+      <OPENINGBALANCE> 100 Nos</OPENINGBALANCE>
+      <OPENINGVALUE>-20000.00</OPENINGVALUE>
+      <OPENINGRATE>200.00/Nos</OPENINGRATE>
+      <NAME.LIST TYPE="String">
+       <NAME>Steel Bottle 1L</NAME>
+       <NAME>SB-1L</NAME>
+      </NAME.LIST>
+      <GSTDETAILS.LIST>
+       <APPLICABLEFROM>20170701</APPLICABLEFROM>
+       <HSNCODE>7323</HSNCODE>
+       <TAXABILITY>Taxable</TAXABILITY>
+       <STATEWISEDETAILS.LIST>
+        <STATENAME>&#4; Any</STATENAME>
+        <RATEDETAILS.LIST>
+         <GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD>
+         <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+         <GSTRATE> 9</GSTRATE>
+        </RATEDETAILS.LIST>
+        <RATEDETAILS.LIST>
+         <GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD>
+         <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+         <GSTRATE> 9</GSTRATE>
+        </RATEDETAILS.LIST>
+        <RATEDETAILS.LIST>
+         <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>
+         <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+         <GSTRATE> 18</GSTRATE>
+        </RATEDETAILS.LIST>
+       </STATEWISEDETAILS.LIST>
+      </GSTDETAILS.LIST>
+      <FULLPRICELIST.LIST>
+       <DATE>20250401</DATE>
+       <PRICELEVEL>Retail</PRICELEVEL>
+       <PRICELEVELLIST.LIST>
+        <RATE>350.00/Nos</RATE>
+       </PRICELEVELLIST.LIST>
+      </FULLPRICELIST.LIST>
+      <BATCHALLOCATIONS.LIST>
+       <GODOWNNAME>Main Location</GODOWNNAME>
+       <BATCHNAME>Primary Batch</BATCHNAME>
+       <OPENINGBALANCE> 100 Nos</OPENINGBALANCE>
+       <OPENINGVALUE>-20000.00</OPENINGVALUE>
+       <OPENINGRATE>200.00/Nos</OPENINGRATE>
+      </BATCHALLOCATIONS.LIST>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="Lunch Box" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Bottles &amp; Boxes</PARENT>
+      <GSTAPPLICABLE>&#4; Applicable</GSTAPPLICABLE>
+      <GSTTYPEOFSUPPLY>Goods</GSTTYPEOFSUPPLY>
+      <BASEUNITS>Nos</BASEUNITS>
+      <OPENINGBALANCE> 50 Nos</OPENINGBALANCE>
+      <OPENINGVALUE>-15000.00</OPENINGVALUE>
+      <OPENINGRATE>300.00/Nos</OPENINGRATE>
+      <NAME.LIST TYPE="String">
+       <NAME>Lunch Box</NAME>
+       <NAME>LB-3</NAME>
+      </NAME.LIST>
+      <GSTDETAILS.LIST>
+       <APPLICABLEFROM>20170701</APPLICABLEFROM>
+       <HSNCODE>7323</HSNCODE>
+       <TAXABILITY>Taxable</TAXABILITY>
+       <STATEWISEDETAILS.LIST>
+        <STATENAME>&#4; Any</STATENAME>
+        <RATEDETAILS.LIST>
+         <GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD>
+         <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+         <GSTRATE> 9</GSTRATE>
+        </RATEDETAILS.LIST>
+        <RATEDETAILS.LIST>
+         <GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD>
+         <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+         <GSTRATE> 9</GSTRATE>
+        </RATEDETAILS.LIST>
+        <RATEDETAILS.LIST>
+         <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>
+         <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+         <GSTRATE> 18</GSTRATE>
+        </RATEDETAILS.LIST>
+       </STATEWISEDETAILS.LIST>
+      </GSTDETAILS.LIST>
+      <FULLPRICELIST.LIST>
+       <DATE>20250401</DATE>
+       <PRICELEVEL>Retail</PRICELEVEL>
+       <PRICELEVELLIST.LIST>
+        <RATE>500.00/Nos</RATE>
+       </PRICELEVELLIST.LIST>
+      </FULLPRICELIST.LIST>
+      <BATCHALLOCATIONS.LIST>
+       <GODOWNNAME>Warehouse 2</GODOWNNAME>
+       <BATCHNAME>Primary Batch</BATCHNAME>
+       <OPENINGBALANCE> 50 Nos</OPENINGBALANCE>
+       <OPENINGVALUE>-15000.00</OPENINGVALUE>
+       <OPENINGRATE>300.00/Nos</OPENINGRATE>
+      </BATCHALLOCATIONS.LIST>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Capital - Ravi Kumar" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Capital Account</PARENT>
+      <OPENINGBALANCE>444000.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Capital - Ravi Kumar</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Profit &amp; Loss A/c" RESERVEDNAME="Profit &amp; Loss A/c" ACTION="Create">
+      <PARENT>&#4; Primary</PARENT>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Cash" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Cash-in-Hand</PARENT>
+      <OPENINGBALANCE>-50000.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Cash</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="HDFC Bank" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Bank Accounts</PARENT>
+      <OPENINGBALANCE>-300000.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>HDFC Bank</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Sharma Stores" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Mumbai Customers</PARENT>
+      <ADDRESS.LIST TYPE="String">
+       <ADDRESS>14 Linking Road</ADDRESS>
+       <ADDRESS>Mumbai</ADDRESS>
+      </ADDRESS.LIST>
+      <MAILINGNAME.LIST TYPE="String">
+       <MAILINGNAME>Sharma Stores</MAILINGNAME>
+      </MAILINGNAME.LIST>
+      <COUNTRYNAME>India</COUNTRYNAME>
+      <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
+      <LEDSTATENAME>Maharashtra</LEDSTATENAME>
+      <PINCODE>400050</PINCODE>
+      <PARTYGSTIN>27AAACS1234A1Z5</PARTYGSTIN>
+      <EMAIL>accounts@sharma.example</EMAIL>
+      <ISBILLWISEON>Yes</ISBILLWISEON>
+      <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD>
+      <BILLALLOCATIONS.LIST>
+       <NAME>KT/24-25/101</NAME>
+       <BILLDATE>20250310</BILLDATE>
+       <OPENINGBALANCE>-118000.00</OPENINGBALANCE>
+       <ISADVANCE>No</ISADVANCE>
+      </BILLALLOCATIONS.LIST>
+      <OPENINGBALANCE>-118000.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Sharma Stores</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Patel Distributors" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Sundry Debtors</PARENT>
+      <LEDMAILINGDETAILS.LIST>
+       <ADDRESS.LIST TYPE="String">
+        <ADDRESS>Plot 7, GIDC</ADDRESS>
+        <ADDRESS>Ahmedabad</ADDRESS>
+       </ADDRESS.LIST>
+       <APPLICABLEFROM>20170701</APPLICABLEFROM>
+       <PINCODE>380015</PINCODE>
+       <MAILINGNAME>Patel Distributors</MAILINGNAME>
+       <STATE>Gujarat</STATE>
+       <COUNTRY>India</COUNTRY>
+      </LEDMAILINGDETAILS.LIST>
+      <LEDGSTREGDETAILS.LIST>
+       <APPLICABLEFROM>20170701</APPLICABLEFROM>
+       <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
+       <PLACEOFSUPPLY>Gujarat</PLACEOFSUPPLY>
+       <GSTIN>24AAAFP5678B1Z2</GSTIN>
+      </LEDGSTREGDETAILS.LIST>
+      <ISBILLWISEON>Yes</ISBILLWISEON>
+      <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Patel Distributors</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Walk-in Customer" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Sundry Debtors</PARENT>
+      <ADDRESS.LIST TYPE="String">
+       <ADDRESS>14 Linking Road</ADDRESS>
+       <ADDRESS>Mumbai</ADDRESS>
+      </ADDRESS.LIST>
+      <MAILINGNAME.LIST TYPE="String">
+       <MAILINGNAME>Walk-in Customer</MAILINGNAME>
+      </MAILINGNAME.LIST>
+      <COUNTRYNAME>India</COUNTRYNAME>
+      <GSTREGISTRATIONTYPE>Unregistered</GSTREGISTRATIONTYPE>
+      <LEDSTATENAME>Maharashtra</LEDSTATENAME>
+      <PINCODE></PINCODE>
+      <ISBILLWISEON>No</ISBILLWISEON>
+      <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Walk-in Customer</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Gupta Suppliers" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Sundry Creditors</PARENT>
+      <ADDRESS.LIST TYPE="String">
+       <ADDRESS>14 Linking Road</ADDRESS>
+       <ADDRESS>Mumbai</ADDRESS>
+      </ADDRESS.LIST>
+      <MAILINGNAME.LIST TYPE="String">
+       <MAILINGNAME>Gupta Suppliers</MAILINGNAME>
+      </MAILINGNAME.LIST>
+      <COUNTRYNAME>India</COUNTRYNAME>
+      <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
+      <LEDSTATENAME>Maharashtra</LEDSTATENAME>
+      <PINCODE>400001</PINCODE>
+      <PARTYGSTIN>27AAAFG9012C1Z3</PARTYGSTIN>
+      <ISBILLWISEON>Yes</ISBILLWISEON>
+      <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD>
+      <BILLALLOCATIONS.LIST>
+       <NAME>GS-88</NAME>
+       <BILLDATE>20250320</BILLDATE>
+       <OPENINGBALANCE>59000.00</OPENINGBALANCE>
+       <ISADVANCE>No</ISADVANCE>
+      </BILLALLOCATIONS.LIST>
+      <OPENINGBALANCE>59000.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Gupta Suppliers</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Sales @ 18%" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Sales Accounts</PARENT>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Sales @ 18%</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Purchase @ 18%" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Purchase Accounts</PARENT>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Purchase @ 18%</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Output CGST" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Duties &amp; Taxes</PARENT>
+      <TAXTYPE>GST</TAXTYPE>
+      <GSTDUTYHEAD>Central Tax</GSTDUTYHEAD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Output CGST</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Output SGST" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Duties &amp; Taxes</PARENT>
+      <TAXTYPE>GST</TAXTYPE>
+      <GSTDUTYHEAD>State Tax</GSTDUTYHEAD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Output SGST</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Output IGST" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Duties &amp; Taxes</PARENT>
+      <TAXTYPE>GST</TAXTYPE>
+      <GSTDUTYHEAD>Integrated Tax</GSTDUTYHEAD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Output IGST</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Input CGST" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Duties &amp; Taxes</PARENT>
+      <TAXTYPE>GST</TAXTYPE>
+      <GSTDUTYHEAD>Central Tax</GSTDUTYHEAD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Input CGST</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Input SGST" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Duties &amp; Taxes</PARENT>
+      <TAXTYPE>GST</TAXTYPE>
+      <GSTDUTYHEAD>State Tax</GSTDUTYHEAD>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Input SGST</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Rent" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Office Expenses</PARENT>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Rent</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Round Off" RESERVEDNAME="" ACTION="Create">
+      <PARENT>Indirect Expenses</PARENT>
+      <OPENINGBALANCE>0.00</OPENINGBALANCE>
+      <LANGUAGENAME.LIST>
+       <NAME.LIST TYPE="String">
+        <NAME>Round Off</NAME>
+       </NAME.LIST>
+      </LANGUAGENAME.LIST>
+     </LEDGER>
+    </TALLYMESSAGE>
+   </REQUESTDATA>
+  </IMPORTDATA>
+ </BODY>
+</ENVELOPE>

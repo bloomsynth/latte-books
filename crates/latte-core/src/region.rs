@@ -75,6 +75,11 @@ pub trait Region: Send + Sync {
     ) -> Result<Map<String, Value>, Error> {
         Ok(Map::new())
     }
+    /// How records brought over from another app carry this country's tax details: its
+    /// tax accounts, a party's registration, the tax template for a rate.
+    fn import_tax(&self) -> Option<&'static dyn crate::migrate::TaxRules> {
+        None
+    }
 }
 
 /// A print template of a country's own. It isn't a PrintTemplate row, so Frappe Books,

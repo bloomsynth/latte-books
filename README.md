@@ -196,7 +196,9 @@ once and stays for every company.
   in Tally
 - **Charts of accounts** for 12 countries, and a standard one for the rest
 - **Print to PDF** with templates you can edit, rendered by [Typst](https://typst.app/)
-- **Import** parties, items and documents from CSV files
+- **Import from Tally:** ledgers, parties, items, opening balances, open bills and stock,
+  checked against Tally's balances ([how](docs/MIGRATING.md)); or parties, items and
+  documents from CSV files
 - **17 languages,** with community translations
 - **Four themes:** Default (light or dark), Retro, Geek and Ledger
 - **Keyboard-first:** function keys for new entries, Enter from field to field, keys for

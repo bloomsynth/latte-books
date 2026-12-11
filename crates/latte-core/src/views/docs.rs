@@ -65,6 +65,10 @@ pub fn docs_path(route: &Route) -> &'static str {
         }
         Route::ChartOfAccounts => docs_path_map("ChartOfAccounts"),
         Route::ImportWizard => docs_path_map("ImportWizard"),
+        Route::ImportFrom(source) if source == crate::views::sidebar::IMPORT_SPREADSHEET => {
+            docs_path_map("ImportWizard")
+        }
+        Route::ImportFrom(_) => None,
         Route::Settings { .. } => docs_path_map("Settings"),
         Route::TemplateBuilder { .. } => docs_path_map("PrintTemplate"),
         Route::GetStarted

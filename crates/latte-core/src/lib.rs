@@ -7,6 +7,7 @@ pub mod dummy;
 pub mod export;
 pub mod fyo;
 pub mod importer;
+pub mod migrate;
 pub mod models;
 pub mod pos;
 pub mod region;

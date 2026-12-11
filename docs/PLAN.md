@@ -420,6 +420,23 @@ for Tally).
   (reading receipts and invoices into entries, an assistant built into the app) are paid
   Latte Cloud services, on Bloomsynth's servers like those above.
 
+### Moving from Tally
+
+Most small businesses in India keep their books in Tally, so the Import Wizard brings a
+whole company across (`latte_core::migrate`, docs/MIGRATING.md). The wizard starts with
+a choice of source, so other apps can be added beside the CSV import. Four steps, one pull
+request each:
+
+1. **Opening balances:** groups, ledgers, parties, items, units and godowns, with the
+   balances, open bills and stock on the day before the books start in Latte, checked
+   against the files. *Done 2026-12-11.*
+2. **Voucher history:** each sales and purchase invoice, payment, receipt, journal, contra
+   and note of the year, posted as Tally posted it.
+3. **Live connection:** read a running TallyPrime over its local port instead of exported
+   files.
+4. **Inventory history:** delivery and receipt notes, stock journals, batches and godown
+   transfers.
+
 ---
 
 ## 6. Release and distribution

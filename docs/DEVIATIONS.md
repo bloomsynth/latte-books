@@ -118,6 +118,7 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | Data import missing links | Named with the schema being imported: "(Sales Invoice, Acme)" | Named with the schema linked to: "(Party, Acme)" | Books bug |
 | Import Wizard cells | Edited in place with the field's own control, such as a checkbox or a date picker; Fix Failed puts the columns back in the template's order | Edited in place as text; Fix Failed keeps the columns as they were | Simpler in GPUI; the same values are imported |
 | Import Wizard rows added | "1 rows added.", "2 row added." | "1 row added.", "2 rows added." | Books bug (it tests for 2 rows) |
+| Import Wizard sources | Opens on the CSV import | Opens on a choice of where the data is: a spreadsheet (CSV), which is Books' import, or Tally, which brings a whole company with its opening balances (docs/MIGRATING.md) | People switch from other apps more than from spreadsheets |
 | Dashboard period start | The time of day it is now, so the first day's earlier entries are left out | The start of the first day | Books bug |
 | POS shift closing | Posts the difference between Cash and the write-off account, wrong way round, and leaves it on the counter | Counter cleared to Cash; the difference between the counter and the write-off account | Books bug |
 | POS stock check | Stops at the first untracked item | Checks every tracked item | Books bug |
