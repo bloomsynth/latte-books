@@ -17,7 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
-### New
+## [0.1.0-beta.12] - 2026-12-11
+
+Coming from Tally? Import from Tally brings your whole company across, with its
+vouchers, stock and batches, and checks every balance against Tally's.
+
+### What's new
 
 - **Import from Tally:** bring a company from TallyPrime or Tally.ERP 9 with its XML
   export: groups, ledgers, customers and suppliers with GSTIN, items with HSN and GST,
