@@ -700,7 +700,7 @@ impl ReportPage {
                     .picker
                     .as_ref()
                     .filter(|(name, ..)| *name == filter.fieldname)
-                    .map(|(_, picker, _)| anchored_picker(picker));
+                    .map(|(_, picker, _)| anchored_picker(picker, cx));
                 div()
                     .v_flex()
                     .relative()

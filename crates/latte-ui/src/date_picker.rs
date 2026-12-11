@@ -8,7 +8,11 @@
 //! date picker closes on a pick; a datetime picker when clicked outside.
 //!
 //! The host anchors the panel under its control and listens for [`DatePicked`] and
-//! [`PickerClosed`].
+//! [`PickerClosed`]. The keyboard stays in the host's input, which passes the picker's keys
+//! to [`DatePicker::key`] while it is open: the arrows move the outlined day (a week at a
+//! time up and down), PageUp and PageDown a month, Shift with them a year, Home and End
+//! to the month's first and last day, Enter picks the day and Esc closes the calendar.
+//! Alt+↓ opens it ([`opens_picker`]).
 
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -44,6 +48,8 @@ const MONTHS: [&str; 12] = [
 pub struct DatePicker {
     /// The first day of the month shown.
     month: Date,
+    /// The day the keyboard is on, picked with Enter.
+    cursor: Date,
     value: Option<DateTime>,
     with_time: bool,
     /// The year's months are shown instead of the days.
@@ -52,6 +58,8 @@ pub struct DatePicker {
     minutes: ScrollHandle,
     /// The time columns were scrolled to the value once shown.
     scrolled: bool,
+    /// Where the control the picker is under was last drawn, to place the panel by it.
+    control: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl EventEmitter<DatePicked> for DatePicker {}
@@ -68,23 +76,68 @@ fn first_of(date: Date) -> Date {
 impl DatePicker {
     /// A picker showing `value`'s month, or this month. `with_time` adds the time columns.
     pub fn new(value: Option<DateTime>, with_time: bool) -> Self {
-        let month = first_of(value.map_or_else(today, |v| v.date()));
+        let cursor = value.map_or_else(today, |v| v.date());
         Self {
-            month,
+            month: first_of(cursor),
+            cursor,
             value,
             with_time,
             months_view: false,
             hours: ScrollHandle::new(),
             minutes: ScrollHandle::new(),
             scrolled: false,
+            control: Default::default(),
         }
     }
 
     fn step(&mut self, months: i32, cx: &mut Context<Self>) {
         if let Ok(month) = self.month.checked_add(months.months()) {
             self.month = month;
+            // The keyboard's day goes along, to the same day of that month (or its last).
+            self.cursor = self.cursor.checked_add(months.months()).unwrap_or(month);
         }
         cx.notify();
+    }
+
+    /// The keyboard's day moved to `date`, and its month shown.
+    fn move_cursor(&mut self, date: Option<Date>, cx: &mut Context<Self>) {
+        if let Some(date) = date {
+            self.cursor = date;
+            self.month = first_of(date);
+        }
+        self.months_view = false;
+        cx.notify();
+    }
+
+    /// A key pressed in the host's input while the picker is open. True when the picker
+    /// took it, so the host stops it there.
+    pub fn key(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) -> bool {
+        let m = &keystroke.modifiers;
+        if m.control || m.platform || m.alt {
+            return false;
+        }
+        let c = self.cursor;
+        let shift = m.shift;
+        match keystroke.key.as_str() {
+            "left" if !shift => self.move_cursor(c.checked_sub(1.day()).ok(), cx),
+            "right" if !shift => self.move_cursor(c.checked_add(1.day()).ok(), cx),
+            "up" if !shift => self.move_cursor(c.checked_sub(1.week()).ok(), cx),
+            "down" if !shift => self.move_cursor(c.checked_add(1.week()).ok(), cx),
+            "pageup" => {
+                let by = if shift { 1.year() } else { 1.month() };
+                self.move_cursor(c.checked_sub(by).ok(), cx)
+            }
+            "pagedown" => {
+                let by = if shift { 1.year() } else { 1.month() };
+                self.move_cursor(c.checked_add(by).ok(), cx)
+            }
+            "home" if !shift => self.move_cursor(Some(c.first_of_month()), cx),
+            "end" if !shift => self.move_cursor(Some(c.last_of_month()), cx),
+            "enter" if !shift => self.pick(c, cx),
+            "escape" => cx.emit(PickerClosed),
+            _ => return false,
+        }
+        true
     }
 
     fn pick(&mut self, date: Date, cx: &mut Context<Self>) {
@@ -92,6 +145,7 @@ impl DatePicker {
         let value = date.to_datetime(time);
         self.value = Some(value);
         self.month = first_of(date);
+        self.cursor = date;
         cx.emit(DatePicked(Some(value)));
         if !self.with_time {
             cx.emit(PickerClosed);
@@ -199,6 +253,7 @@ impl DatePicker {
                 };
                 let in_month = date.month() == self.month.month();
                 let is_selected = selected == Some(date);
+                let is_cursor = date == self.cursor && !is_selected;
                 row = row.child(
                     cell()
                         .id(("day", n as usize))
@@ -210,6 +265,7 @@ impl DatePicker {
                             (false, true) => d.text_color(gray(900)).hover(|d| d.bg(gray(100))),
                             (false, false) => d.text_color(gray(400)).hover(|d| d.bg(gray(100))),
                         })
+                        .when(is_cursor, |d| d.bg(gray(200)))
                         .when(date == today && !is_selected, |d| {
                             d.border_1().border_color(books::color("blue", 600))
                         })
@@ -398,16 +454,56 @@ impl Render for DatePicker {
     }
 }
 
+/// Alt+↓, the key that opens the calendar of the date input the keyboard is in, as it
+/// opens a date input's picker on Windows.
+pub fn opens_picker(keystroke: &Keystroke) -> bool {
+    let m = &keystroke.modifiers;
+    keystroke.key == "down" && m.alt && !m.control && !m.platform && !m.shift
+}
+
 /// The panel under its control, whose parent is `relative`: deferred, so it draws over
-/// what follows.
-pub fn anchored_picker(picker: &Entity<DatePicker>) -> Div {
-    // `anchored` is laid out absolutely, so it goes in a corner of its own.
-    div().absolute().left_0().bottom_0().size_0().child(
-        deferred(
-            anchored()
-                .snap_to_window()
-                .child(div().mt_1().child(picker.clone())),
+/// what follows. It goes above the control when there is more room there than below, so
+/// it doesn't cover the date being picked.
+pub fn anchored_picker(picker: &Entity<DatePicker>, cx: &App) -> Div {
+    let control = picker.read(cx).control.clone();
+    let measured = control.clone();
+    let panel = match control.get() {
+        // Where the control was drawn last: the panel's top-left on its bottom-left,
+        // flipped above it when it fits better there.
+        Some(bounds) => anchored()
+            .position_mode(AnchoredPositionMode::Window)
+            .attach(bounds, Anchor::BottomLeft)
+            .anchor(Anchor::TopLeft)
+            .offset(point(px(0.), px(4.)))
+            .snap_to_window()
+            .child(picker.clone()),
+        // Its first frame, before the control is measured.
+        None => anchored()
+            .snap_to_window()
+            .child(div().mt_1().child(picker.clone())),
+    };
+    div()
+        .absolute()
+        .inset_0()
+        .child(
+            canvas(
+                move |bounds, window, _| {
+                    if measured.get() != Some(bounds) {
+                        measured.set(Some(bounds));
+                        window.refresh();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .size_full(),
         )
-        .with_priority(1),
-    )
+        // `anchored` is laid out absolutely, so it goes in a corner of its own.
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .bottom_0()
+                .size_0()
+                .child(deferred(panel).with_priority(1)),
+        )
 }

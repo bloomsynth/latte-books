@@ -3538,7 +3538,7 @@ impl FormPage {
                     .picker
                     .as_ref()
                     .filter(|(k, ..)| k == key)
-                    .map(|(_, picker, _)| anchored_picker(picker));
+                    .map(|(_, picker, _)| anchored_picker(picker, cx));
                 // In a focused date the calendar icon still opens and closes it.
                 let calendar = (is_date && overlay.is_none()).then(|| {
                     div()
