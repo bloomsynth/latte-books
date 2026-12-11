@@ -380,7 +380,7 @@ fn batches_come_across_with_their_stock() {
     );
     assert!(matches!(
         value("Batch", "B-103", "expiryDate"),
-        Some(DocValue::Date(d)) if d.to_string().starts_with("2027-04-05")
+        Some(DocValue::Date(d)) if latte_core::fyo::format::local_date(d) == date(2027, 4, 5)
     ));
 
     // Each batch holds what the vouchers left in it.

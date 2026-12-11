@@ -296,7 +296,8 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
     let mut accounts = accounts(fyo);
     let year_start =
         match crate::models::helpers::single_value(fyo, "AccountingSettings", "fiscalYearStart") {
-            Some(DocValue::Date(d)) => d.to_string().get(..10).and_then(|t| t.parse().ok()),
+            // Saved as midnight where the company was set up, so read it back there.
+            Some(DocValue::Date(d)) => Some(crate::fyo::format::local_date(d)),
             Some(DocValue::Text(t)) => t.get(..10).and_then(|d| d.parse().ok()),
             _ => None,
         }

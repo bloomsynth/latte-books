@@ -64,7 +64,7 @@ fn year_start_today(session: &Shared) -> Date {
         "AccountingSettings",
         "fiscalYearStart",
     ) {
-        Some(latte_db::DocValue::Date(d)) => d.to_string().get(..10).and_then(|d| d.parse().ok()),
+        Some(latte_db::DocValue::Date(d)) => Some(latte_core::fyo::format::local_date(d)),
         _ => None,
     }
     .unwrap_or(Date::constant(2000, 4, 1));
