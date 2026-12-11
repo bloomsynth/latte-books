@@ -185,6 +185,93 @@ fn profit_and_loss_shows_income_expenses_and_the_profit() {
 }
 
 #[test]
+fn profit_and_loss_reads_only_the_entries_of_its_periods() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut report = ProfitAndLoss::default();
+    // The month to May 1 starts on April 2, after the discounts of April 1.
+    report.set("toDate", FilterValue::Date(date(2025, 5, 1)));
+    report.set("count", FilterValue::Int(1));
+
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert_eq!(
+        rows,
+        vec![
+            line(&["Sales", "₹ 300.00"]),
+            line(&["Total Income (Credit)", "₹ 300.00"]),
+        ]
+    );
+}
+
+#[test]
+fn an_empty_profit_and_loss_or_balance_sheet_says_which_days_it_covered() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut report = ProfitAndLoss::default();
+    report.set("toDate", FilterValue::Date(date(2025, 12, 13)));
+    report.set("count", FilterValue::Int(1));
+
+    assert!(
+        report
+            .run_on(&fyo, &formatter, APRIL_10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        report.empty_message(&fyo, &formatter).as_deref(),
+        Some("No income or expenses from Nov 14, 2025 to Dec 13, 2025.")
+    );
+
+    let mut report = BalanceSheet::default();
+    report.set("toDate", FilterValue::Date(date(2025, 3, 31)));
+    assert!(
+        report
+            .run_on(&fyo, &formatter, APRIL_10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        report.empty_message(&fyo, &formatter).as_deref(),
+        Some("No entries up to Mar 31, 2025.")
+    );
+}
+
+#[test]
+fn the_one_column_option_says_what_it_shows_and_needs_two_periods() {
+    let label = |filters: Vec<crate::reports::Filter>| {
+        filters
+            .into_iter()
+            .find(|f| f.fieldname == "consolidateColumns")
+            .map(|f| f.label)
+    };
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut profit = ProfitAndLoss::default();
+    profit.run_on(&fyo, &formatter, APRIL_10).unwrap();
+    assert_eq!(
+        label(profit.filters(&fyo)).as_deref(),
+        Some("Total for the Whole Period")
+    );
+    let mut balance = BalanceSheet::default();
+    balance.run_on(&fyo, &formatter, APRIL_10).unwrap();
+    assert_eq!(
+        label(balance.filters(&fyo)).as_deref(),
+        Some("Only the End Date")
+    );
+
+    // One period has nothing to put together, so the option isn't offered.
+    profit.set("count", FilterValue::Int(1));
+    assert_eq!(label(profit.filters(&fyo)), None);
+    let mut yearly = ProfitAndLoss::default();
+    yearly.set("basedOn", FilterValue::Text("Fiscal Year".into()));
+    yearly.set("periodicity", FilterValue::Text("Yearly".into()));
+    yearly.run_on(&fyo, &formatter, APRIL_10).unwrap();
+    assert_eq!(label(yearly.filters(&fyo)), None);
+    yearly.set("periodicity", FilterValue::Text("Quarterly".into()));
+    assert!(label(yearly.filters(&fyo)).is_some());
+}
+
+#[test]
 fn profit_and_loss_with_only_income_shows_it() {
     let mut fyo = rupees(payments());
     let mut doc = invoice(
@@ -226,6 +313,42 @@ fn the_balance_sheet_totals_assets_and_liabilities() {
     assert!(rows.contains(&line(&["CGST", "₹ 27.00"])));
     assert!(rows.contains(&line(&["Total Liability (Credit)", "₹ 54.00"])));
     assert!(!rows.last().unwrap().is_empty());
+}
+
+#[test]
+fn the_balance_sheet_shows_balances_at_each_periods_end() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut report = BalanceSheet::default();
+    // May has no entries of its own; its column still shows what April left.
+    report.set("toDate", FilterValue::Date(date(2025, 5, 31)));
+    report.set("count", FilterValue::Int(2));
+
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert!(rows.contains(&line(&["Debtors", "₹ 354.00", "₹ 354.00"])));
+    assert!(rows.contains(&line(&["Cash", "₹ -50.00", "₹ -50.00"])));
+    assert!(rows.contains(&line(&["Total Asset (Debit)", "₹ 304.00", "₹ 304.00"])));
+    // ₹300 of sales less ₹50 of discounts, not yet closed, balance the two sides.
+    assert!(rows.contains(&line(&[
+        "Profit and Loss (not yet closed)",
+        "₹ 250.00",
+        "₹ 250.00"
+    ])));
+    assert_eq!(
+        rows.last().unwrap(),
+        &line(&[
+            "Total Liability, Equity and Profit (Credit)",
+            "₹ 304.00",
+            "₹ 304.00"
+        ])
+    );
+
+    // A month after every entry still shows the balances.
+    let mut report = BalanceSheet::default();
+    report.set("toDate", FilterValue::Date(date(2025, 12, 31)));
+    report.set("count", FilterValue::Int(1));
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert!(rows.contains(&line(&["Debtors", "₹ 354.00"])));
 }
 
 #[test]

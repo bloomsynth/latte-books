@@ -19,12 +19,19 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ### Improvements
 
+- **Clearer one-column option:** "Consolidate Columns" is now "Total for the Whole Period"
+  in Profit And Loss and "Only the End Date" in the Balance Sheet.
+- **Empty reports say why:** an empty Profit And Loss names the days it covered, and an
+  empty Balance Sheet the day it runs up to, instead of "No Values to be Displayed".
 - **Updating shows its progress:** the sidebar and Settings → System show each step of an
   update, how much of it has downloaded, and, if it fails, which step failed and why, with
   a link to try again.
 
 ### Fixes
 
+- **Balance Sheet:** each column shows your balances at the end of its period, instead
+  of only that period's entries, so a quiet month no longer shows an empty report. It
+  also shows the profit or loss not yet closed into equity, so both sides add up.
 - **Import from Tally:** a sale or purchase that charged no GST stays untaxed, instead of
   getting its items' GST added.
 - **Import from Tally:** a company that keeps its stock's value in a Stock-in-Hand ledger by

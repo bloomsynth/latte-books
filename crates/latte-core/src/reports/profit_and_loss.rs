@@ -149,8 +149,8 @@ impl Report for ProfitAndLoss {
         "profit-and-loss"
     }
 
-    fn filters(&self, _fyo: &Fyo) -> Vec<Filter> {
-        self.base.filters()
+    fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
+        self.base.filters(fyo)
     }
 
     fn get(&self, fieldname: &str) -> FilterValue {
@@ -167,5 +167,13 @@ impl Report for ProfitAndLoss {
 
     fn run(&mut self, fyo: &Fyo, formatter: &Formatter) -> Result<Vec<ReportRow>, Error> {
         self.run_on(fyo, formatter, ZonedDateTime::now().date())
+    }
+    fn empty_message(&self, _fyo: &Fyo, formatter: &Formatter) -> Option<String> {
+        let (from, to) = self.base.period()?;
+        Some(format!(
+            "No income or expenses from {} to {}.",
+            formatter.date(from),
+            formatter.date(to)
+        ))
     }
 }

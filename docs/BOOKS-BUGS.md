@@ -220,6 +220,37 @@ what Books already saved is left as it is.
 - **In Latte:** they default to the fiscal year today is in.
 - **How we know:** from the code.
 
+### The Balance Sheet shows only the period's entries
+
+- **In Books:** each Balance Sheet column adds up only the entries dated inside its
+  period, so a month with no entries shows "No Values to be Displayed", and a fiscal
+  year leaves out the opening balances posted before it.
+- **What it does to your books:** the Balance Sheet never shows what you own and owe,
+  only how it moved.
+- **In Latte:** each column is the balance at the end of its period, from every entry
+  up to then.
+- **How we know:** seen in Latte 0.1.0-beta.12, which copied it, 2026-12-11.
+- **Test:** `the_balance_sheet_shows_balances_at_each_periods_end`.
+
+### The Balance Sheet doesn't balance
+
+- **In Books:** the Balance Sheet lists assets, liabilities and equity but not the
+  profit or loss that no entry has moved into an equity account yet, so the two sides
+  differ by it.
+- **In Latte:** a "Profit and Loss (not yet closed)" row and a total of liabilities,
+  equity and that profit, which equals the assets.
+- **How we know:** from the code; seen with an imported company, 2026-12-11.
+- **Test:** `the_balance_sheet_shows_balances_at_each_periods_end`.
+
+### Until Date reports read a day too early
+
+- **In Books:** with Based On "Until Date", Profit And Loss and the Balance Sheet read
+  entries from a day before their first period starts, then leave them out of every
+  column. An account with entries only on that day shows as a row of zeros.
+- **In Latte:** the entries read start where the first period starts.
+- **How we know:** from the code; seen in Latte 0.1.0-beta.12, which copied it.
+- **Test:** `profit_and_loss_reads_only_the_entries_of_its_periods`.
+
 ### The Trial Balance's closing isn't the closing
 
 - **In Books:** the closing columns show the entries after the To Date, not the opening

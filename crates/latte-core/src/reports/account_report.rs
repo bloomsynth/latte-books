@@ -9,6 +9,12 @@
 // - The default fiscal year is the one today is in. Books takes the one starting this
 //   calendar year, which for an April–March year is next year's until April, and two
 //   years for a January–December one.
+// - The Balance Sheet shows each account's balance as at the end of each period, from
+//   all entries before it. Books adds up only the entries inside each period, so a
+//   month with no entries shows an empty Balance Sheet.
+// - With Based On "Until Date", the entries read start where the first period starts.
+//   Books reads from a day earlier, and an account with entries only on that day shows
+//   as a row of zeros.
 
 use indexmap::IndexMap;
 use jiff::civil::Date;
@@ -184,6 +190,10 @@ pub struct AccountReport {
     pub to_year: Option<i16>,
     pub consolidate_columns: bool,
     pub hide_group_amounts: bool,
+    /// Whether each period's value is the balance as at its end, counting every entry
+    /// before it (the Balance Sheet), rather than what the period's own entries add up
+    /// to (Profit And Loss).
+    pub cumulative: bool,
     /// `_dateRanges`, latest first.
     pub date_ranges: Vec<DateRange>,
 }
@@ -199,6 +209,7 @@ impl Default for AccountReport {
             to_year: None,
             consolidate_columns: false,
             hide_group_amounts: false,
+            cumulative: false,
             date_ranges: Vec::new(),
         }
     }
@@ -223,8 +234,8 @@ impl AccountReport {
         if self.based_on == "Until Date" {
             let to_date = self.to_date.unwrap_or(Date::constant(2000, 1, 1));
             let months = months_of(&self.periodicity) * self.count.max(1) as i32;
-            let from = to_date.checked_sub(months.months()).unwrap_or(to_date);
             let to = to_date.checked_add(1.day()).unwrap_or(to_date);
+            let from = fix_months_jump(to, to.checked_sub(months.months()).unwrap_or(to));
             return (from, to);
         }
         let this_year = ZonedDateTime::now().date().year();
@@ -236,12 +247,25 @@ impl AccountReport {
         (from, to.checked_add(1.day()).unwrap_or(to))
     }
 
+    /// The first and last day the last run covered, once it has run.
+    pub fn period(&self) -> Option<(Date, Date)> {
+        let from = self.date_ranges.last()?.from_date;
+        let to = self.date_ranges.first()?.to_date;
+        Some((from, to.checked_sub(1.day()).unwrap_or(to)))
+    }
+
     /// `_getDateRanges`, latest first.
     fn get_date_ranges(&self, fyo: &Fyo) -> Vec<DateRange> {
         let (from_date, to_date) = self.from_and_to_dates(fyo);
         if self.consolidate_columns {
             return vec![DateRange { from_date, to_date }];
         }
+        self.periods(fyo)
+    }
+
+    /// A range per period, latest first, as if Consolidate Columns were off.
+    fn periods(&self, fyo: &Fyo) -> Vec<DateRange> {
+        let (from_date, to_date) = self.from_and_to_dates(fyo);
 
         let months = months_of(&self.periodicity);
         let minus = |date: Date| {
@@ -275,15 +299,21 @@ impl AccountReport {
     pub fn query_filters(&self, fyo: &Fyo) -> QueryFilter {
         let (from_date, to_date) = self.from_and_to_dates(fyo);
         let mut filters = QueryFilter::new();
-        filters.insert(
-            "date".to_owned(),
+        let before_end = (
+            "<".to_owned(),
+            FilterOperand::One(DbFilterValue::Text(to_date.to_string())),
+        );
+        let date_filter = if self.cumulative {
+            DbFilter::Op(before_end.0, before_end.1)
+        } else {
             DbFilter::Two(
-                "<".to_owned(),
-                FilterOperand::One(DbFilterValue::Text(to_date.to_string())),
+                before_end.0,
+                before_end.1,
                 ">=".to_owned(),
                 FilterOperand::One(DbFilterValue::Text(from_date.to_string())),
-            ),
-        );
+            )
+        };
+        filters.insert("date".to_owned(), date_filter);
         filters.insert(
             "reverted".to_owned(),
             DbFilter::Equals(DbFilterValue::Bool(false)),
@@ -291,8 +321,9 @@ impl AccountReport {
         filters
     }
 
-    /// `getFilters`.
-    pub fn filters(&self) -> Vec<Filter> {
+    /// `getFilters`. Latte leaves out Consolidate Columns when the report has only one
+    /// period anyway.
+    pub fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
         let options = |options: &[&str]| {
             options
                 .iter()
@@ -334,11 +365,19 @@ impl AccountReport {
             filters
                 .push(Filter::new("toYear", "To Year", FilterKind::Int { min: 2000 }).required());
         }
-        filters.push(Filter::new(
-            "consolidateColumns",
-            "Consolidate Columns",
-            FilterKind::Check,
-        ));
+        // Books calls it "Consolidate Columns"; Latte says what the one column shows.
+        let consolidate = if self.cumulative {
+            "Only the End Date"
+        } else {
+            "Total for the Whole Period"
+        };
+        if self.periods(fyo).len() > 1 {
+            filters.push(Filter::new(
+                "consolidateColumns",
+                consolidate,
+                FilterKind::Check,
+            ));
+        }
         filters.push(Filter::new(
             "hideGroupAmounts",
             "Hide Group Amounts",
@@ -435,31 +474,57 @@ impl AccountReport {
         for (account, entries) in map {
             let mut value_map: ValueMap = vec![None; self.date_ranges.len()];
             for entry in entries {
-                let Some(key) = self.range_index(entry) else {
-                    continue;
-                };
-                let total = value_map[key]
-                    .clone()
-                    .unwrap_or_else(|| RangeValue::zero(fyo));
-                let zero = fyo.pesa().zero();
-                let balance = entry
-                    .debit
-                    .as_ref()
-                    .unwrap_or(&zero)
-                    .sub(entry.credit.as_ref().unwrap_or(&zero))?;
-                let credit_balanced = accounts
-                    .get(&entry.account)
-                    .is_some_and(|a| is_credit(&a.root_type));
-                let balance = if credit_balanced {
-                    total.balance.sub(&balance)?
-                } else {
-                    total.balance.add(&balance)?
-                };
-                value_map[key] = Some(RangeValue { balance, ..total });
+                for key in self.range_indexes(entry) {
+                    self.add_to_range(fyo, accounts, &mut value_map, key, entry)?;
+                }
             }
             out.insert(account.clone(), value_map);
         }
         Ok(out)
+    }
+
+    /// The positions of the ranges `entry` counts in: the one it falls in, or for a
+    /// cumulative report every range ending after it.
+    fn range_indexes(&self, entry: &LedgerEntry) -> Vec<usize> {
+        if !self.cumulative {
+            return self.range_index(entry).into_iter().collect();
+        }
+        let Some(date) = entry.date.map(utc_date) else {
+            return Vec::new();
+        };
+        (0..self.date_ranges.len())
+            .filter(|&i| date < self.date_ranges[i].to_date)
+            .collect()
+    }
+
+    /// Adds `entry` to the balance of range `key`.
+    fn add_to_range(
+        &self,
+        fyo: &Fyo,
+        accounts: &IndexMap<String, Account>,
+        value_map: &mut ValueMap,
+        key: usize,
+        entry: &LedgerEntry,
+    ) -> Result<(), Error> {
+        let total = value_map[key]
+            .clone()
+            .unwrap_or_else(|| RangeValue::zero(fyo));
+        let zero = fyo.pesa().zero();
+        let balance = entry
+            .debit
+            .as_ref()
+            .unwrap_or(&zero)
+            .sub(entry.credit.as_ref().unwrap_or(&zero))?;
+        let credit_balanced = accounts
+            .get(&entry.account)
+            .is_some_and(|a| is_credit(&a.root_type));
+        let balance = if credit_balanced {
+            total.balance.sub(&balance)?
+        } else {
+            total.balance.add(&balance)?
+        };
+        value_map[key] = Some(RangeValue { balance, ..total });
+        Ok(())
     }
 
     /// `getRowFromAccountListNode`.

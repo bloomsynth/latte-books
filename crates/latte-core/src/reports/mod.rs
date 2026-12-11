@@ -196,6 +196,11 @@ pub trait Report {
     fn note(&self, _fyo: &Fyo, _formatter: &Formatter) -> Option<String> {
         None
     }
+    /// Latte's own: what an empty run means, such as which days it covered, shown in
+    /// place of "No Values to be Displayed".
+    fn empty_message(&self, _fyo: &Fyo, _formatter: &Formatter) -> Option<String> {
+        None
+    }
     /// Latte's own: the name the exports are saved as, without its extension, for a
     /// report that names them; else they are named by `reportName`.
     fn file_name(&self, _fyo: &Fyo) -> Option<String> {

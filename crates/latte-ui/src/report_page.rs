@@ -61,6 +61,8 @@ pub struct ReportPage {
     info: Option<String>,
     /// The report's note of its last run, such as when a GSTR-1 is due.
     note: Option<String>,
+    /// What the last run's emptiness means, such as which days it covered.
+    empty_message: Option<String>,
     /// The Export menu is open.
     menu: bool,
     /// The group rows folded, by index.
@@ -139,6 +141,7 @@ impl ReportPage {
             error: None,
             info: None,
             note: None,
+            empty_message: None,
             menu: false,
             folded: HashSet::new(),
             page: 1,
@@ -389,6 +392,7 @@ impl ReportPage {
             Err(e) => self.error = Some(e.to_string()),
         }
         self.note = self.report.note(&s.fyo, &s.formatter);
+        self.empty_message = self.report.empty_message(&s.fyo, &s.formatter);
         cx.notify();
     }
 
@@ -1346,7 +1350,11 @@ impl Render for ReportPage {
                             .justify_center()
                             .text_13()
                             .text_color(gray(800))
-                            .child(t("No Values to be Displayed")),
+                            .child(
+                                self.empty_message
+                                    .clone()
+                                    .unwrap_or_else(|| t("No Values to be Displayed")),
+                            ),
                     )
                 } else {
                     // The columns, as wide as they need, scroll sideways under the filters;
