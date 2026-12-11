@@ -10,6 +10,7 @@ pub mod balances;
 pub mod books;
 pub mod chart;
 pub mod history;
+pub mod inventory;
 pub mod live;
 pub mod plan;
 pub mod reconcile;

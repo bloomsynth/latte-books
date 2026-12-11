@@ -26,6 +26,9 @@ The 0.1.0-beta.4 section is the example to follow.
   templates when the taxes come out the same), payments that settle the bills they name,
   and journal entries. A table then checks every balance against Tally's. See
   docs/MIGRATING.md.
+- **Stock moves too:** the goods on those vouchers, delivery and receipt notes, stock
+  journals, godown transfers and stock counts come across as stock movements, so each
+  item's stock follows Tally's.
 - **No export needed:** with TallyPrime open on this computer or the network, Import
   from Tally can read the company straight from it (Connect, then Read).
 - **Import Wizard** first asks where the data is: a spreadsheet (CSV) or Tally.

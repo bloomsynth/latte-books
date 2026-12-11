@@ -26,6 +26,8 @@ pub struct Applied {
     pub history_docs: usize,
     /// Of the vouchers' invoices, those written with the company's tax templates.
     pub taxed_invoices: usize,
+    /// The stock movements written for the vouchers.
+    pub stock_moves: usize,
 }
 
 fn text(value: &str) -> DocValue {
@@ -85,6 +87,7 @@ fn write(
         + plan.items.len()
         + plan.opening_docs.len()
         + plan.history.entries.len()
+        + plan.inventory.moves.len()
         + 4;
     let mut done = 0;
     let mut step = |progress: &mut dyn FnMut(usize, usize)| {
@@ -340,6 +343,33 @@ fn write(
             }
             applied.history_docs += 1;
         }
+        step(progress);
+    }
+    for movement in &plan.inventory.moves {
+        let mut doc = fyo.get_new_doc(
+            "StockMovement",
+            values([
+                ("movementType", text(movement.kind.movement_type())),
+                ("date", text(&movement.date.to_string())),
+            ]),
+        )?;
+        for row in &movement.rows {
+            let mut values = values([
+                ("item", text(&row.item)),
+                ("quantity", DocValue::Number(row.quantity)),
+                ("rate", DocValue::Number(row.rate)),
+            ]);
+            if let Some(from) = &row.from {
+                values.insert("fromLocation".into(), text(from));
+            }
+            if let Some(to) = &row.to {
+                values.insert("toLocation".into(), text(to));
+            }
+            doc.push_row(fyo, "items", values)?;
+        }
+        doc.sync(fyo)?;
+        doc.submit(fyo)?;
+        applied.stock_moves += 1;
         step(progress);
     }
     step(progress);

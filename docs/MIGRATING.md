@@ -30,6 +30,9 @@ Books, then each voucher from that day on, and checks every balance against the 
 | Receipts and payments with a party and a cash or bank ledger | Payments, settling the bills the voucher names |
 | Contra and journal vouchers without parties | Journal entries |
 | Any other voucher (credit and debit notes, journals with parties) | A journal entry, with each party's part on an invoice or payment of its own, both through Temporary Opening |
+| Goods in and out on those vouchers, delivery and receipt notes, stock journals | Stock movements (material receipts and issues) at each godown's location |
+| Stock journals moving goods between godowns | Material transfers |
+| Physical stock vouchers | A receipt or issue that brings the location to the count |
 
 Income and expense ledgers start the year at zero, as a new financial year does. If you
 start in the middle of a year, this year's income and expenses so far come across too.
@@ -44,9 +47,8 @@ vouchers settle bills, as bills are often paid in parts.
 
 ### What doesn't come across yet
 
-The vouchers before the start date (keep them in Tally for the years before), stock
-movements of the vouchers (the goods on an invoice don't move stock yet), delivery and
-receipt notes, stock journals, cost centres, batches, order vouchers and payroll.
+The vouchers before the start date (keep them in Tally for the years before), batches
+(each item's stock comes across as one), cost centres, order vouchers and payroll.
 
 ### Steps
 
@@ -63,6 +65,11 @@ receipt notes, stock journals, cost centres, batches, order vouchers and payroll
 4. Look at **Review**: where each of your own groups goes, and the notes. Change a
    group's place if it should sit elsewhere.
 5. Press **Import**. Everything is written at once, or nothing is if anything fails.
+
+Stock movements don't post to the ledger, as stock doesn't in Tally: Stock In Hand keeps
+its opening value, and the items' stock is what changes. Goods move at their average
+cost. Latte Books doesn't let a location's stock go below nil, so when Tally sent out
+more than a godown held, the extra is left out and the review says so.
 
 ### Without exporting
 

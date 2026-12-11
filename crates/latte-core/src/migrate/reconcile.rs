@@ -261,12 +261,18 @@ pub fn reconcile(fyo: &Fyo, plan: &Plan) -> Report {
         });
     }
 
-    // Stock, from the stock ledger.
+    // Stock, from the stock ledger: after the vouchers' movements when there are any.
+    let moved = !plan.inventory.moves.is_empty();
+    let stock_until = if moved {
+        until.clone()
+    } else {
+        opening.clone()
+    };
     let options = GetAllOptions {
         fields: Some(vec!["item".into(), "quantity".into(), "rate".into()]),
         filters: QueryFilter::from([(
             "date".to_owned(),
-            Filter::op("<=", format!("{opening}T23:59:59.999Z")),
+            Filter::op("<=", format!("{stock_until}T23:59:59.999Z")),
         )]),
         ..GetAllOptions::default()
     };
@@ -285,10 +291,14 @@ pub fn reconcile(fyo: &Fyo, plan: &Plan) -> Report {
         entry.1 += quantity * number(row.get("rate"));
     }
     let mut wanted: IndexMap<String, (f64, Amount)> = IndexMap::new();
-    for row in &plan.stock {
-        let entry = wanted.entry(row.item.clone()).or_default();
-        entry.0 += row.quantity;
-        entry.1 += row.value;
+    if moved {
+        wanted = plan.inventory.stock.clone();
+    } else {
+        for row in &plan.stock {
+            let entry = wanted.entry(row.item.clone()).or_default();
+            entry.0 += row.quantity;
+            entry.1 += row.value;
+        }
     }
     for (item, (quantity, value)) in wanted {
         let (actual_quantity, actual_value) = held.get(&item).copied().unwrap_or_default();

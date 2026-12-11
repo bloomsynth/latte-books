@@ -237,6 +237,32 @@ fn imports_the_sample_company_and_its_balances_match() {
         other => format!("{other:?}"),
     };
     assert_eq!(outstanding("Sales 5"), "0.00");
+    // The goods sold, a transfer between godowns and a stock count move stock.
+    assert_eq!(applied.stock_moves, 4);
+    let stock = |item: &str| {
+        report
+            .stock
+            .iter()
+            .find(|l| l.item == item)
+            .map(|l| l.actual_quantity)
+    };
+    assert_eq!(stock("Steel Bottle 1L"), Some(276.0));
+    assert!(plan.inventory.moves.iter().any(|m| m.kind
+        == latte_core::migrate::inventory::MoveKind::Transfer
+        && m.rows[0].from.as_deref() == Some("Stores")
+        && m.rows[0].to.as_deref() == Some("Warehouse 2")));
+    // Lunch boxes are all in Warehouse 2, but Sales 5 sends one from the main location:
+    // that can't go below nil, so it is noted and left out, and the count puts the main
+    // location at 37.
+    assert_eq!(
+        plan.inventory.short,
+        vec![(
+            "Sales 5 of 2026-05-10".to_owned(),
+            "Lunch Box".to_owned(),
+            1.0
+        )]
+    );
+    assert_eq!(stock("Lunch Box"), Some(77.0));
     // The credit note settles part of the opening bill it names, 2,900.
     assert_eq!(outstanding("2"), "2310.00");
 }

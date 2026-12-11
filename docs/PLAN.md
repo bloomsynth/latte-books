@@ -434,8 +434,8 @@ request each:
    and note from the start date on, posted as Tally posted it. *Done 2026-12-11.*
 3. **Live connection:** read a running TallyPrime over its local port instead of exported
    files. *Done 2026-12-11, tested against a stand-in server; not yet against TallyPrime.*
-4. **Inventory history:** delivery and receipt notes, stock journals, batches and godown
-   transfers.
+4. **Inventory history:** delivery and receipt notes, stock journals, godown transfers and
+   stock counts, as stock movements. *Done 2026-12-11.* Batches aren't brought yet.
 
 ---
 

@@ -861,13 +861,10 @@ impl AppImport {
             let mut stock = div().v_flex();
             if let Some(plan) = &self.plan
                 && plan.history.until.is_some()
+                && plan.inventory.moves.is_empty()
                 && let Some(opening) = plan.opening_date
             {
-                stock = stock.child(quiet(format!(
-                    "{} {opening}. {}",
-                    t("Stock as it stood on"),
-                    t("The vouchers' goods don't move stock in Latte Books yet.")
-                )));
+                stock = stock.child(quiet(format!("{} {opening}.", t("Stock as it stood on"))));
             }
             stock = stock.child(header("Item"));
             for line in &report.stock {
