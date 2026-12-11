@@ -185,6 +185,25 @@ fn profit_and_loss_shows_income_expenses_and_the_profit() {
 }
 
 #[test]
+fn profit_and_loss_reads_only_the_entries_of_its_periods() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut report = ProfitAndLoss::default();
+    // The month to May 1 starts on April 2, after the discounts of April 1.
+    report.set("toDate", FilterValue::Date(date(2025, 5, 1)));
+    report.set("count", FilterValue::Int(1));
+
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert_eq!(
+        rows,
+        vec![
+            line(&["Sales", "₹ 300.00"]),
+            line(&["Total Income (Credit)", "₹ 300.00"]),
+        ]
+    );
+}
+
+#[test]
 fn profit_and_loss_with_only_income_shows_it() {
     let mut fyo = rupees(payments());
     let mut doc = invoice(

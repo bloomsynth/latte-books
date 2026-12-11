@@ -12,6 +12,9 @@
 // - The Balance Sheet shows each account's balance as at the end of each period, from
 //   all entries before it. Books adds up only the entries inside each period, so a
 //   month with no entries shows an empty Balance Sheet.
+// - With Based On "Until Date", the entries read start where the first period starts.
+//   Books reads from a day earlier, and an account with entries only on that day shows
+//   as a row of zeros.
 
 use indexmap::IndexMap;
 use jiff::civil::Date;
@@ -231,8 +234,8 @@ impl AccountReport {
         if self.based_on == "Until Date" {
             let to_date = self.to_date.unwrap_or(Date::constant(2000, 1, 1));
             let months = months_of(&self.periodicity) * self.count.max(1) as i32;
-            let from = to_date.checked_sub(months.months()).unwrap_or(to_date);
             let to = to_date.checked_add(1.day()).unwrap_or(to_date);
+            let from = fix_months_jump(to, to.checked_sub(months.months()).unwrap_or(to));
             return (from, to);
         }
         let this_year = ZonedDateTime::now().date().year();

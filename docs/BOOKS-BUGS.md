@@ -242,6 +242,15 @@ what Books already saved is left as it is.
 - **How we know:** from the code; seen with an imported company, 2026-12-11.
 - **Test:** `the_balance_sheet_shows_balances_at_each_periods_end`.
 
+### Until Date reports read a day too early
+
+- **In Books:** with Based On "Until Date", Profit And Loss and the Balance Sheet read
+  entries from a day before their first period starts, then leave them out of every
+  column. An account with entries only on that day shows as a row of zeros.
+- **In Latte:** the entries read start where the first period starts.
+- **How we know:** from the code; seen in Latte 0.1.0-beta.12, which copied it.
+- **Test:** `profit_and_loss_reads_only_the_entries_of_its_periods`.
+
 ### The Trial Balance's closing isn't the closing
 
 - **In Books:** the closing columns show the entries after the To Date, not the opening
