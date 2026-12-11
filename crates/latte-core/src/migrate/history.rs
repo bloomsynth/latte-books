@@ -563,10 +563,14 @@ fn invoice(
                 .iter()
                 .map(|(row, rate)| {
                     let mut row = row.clone();
-                    if !taxes.is_empty() {
-                        let rate = rate.or(implied)?;
-                        row.tax = Some(cx.rules?.line_tax(rate, inter_state)?);
-                    }
+                    // A row left without a template takes its item's when saved, so one
+                    // charged no tax is given the nil rate's.
+                    let rate = if taxes.is_empty() {
+                        0.0
+                    } else {
+                        rate.or(implied)?
+                    };
+                    row.tax = Some(cx.rules?.line_tax(rate, inter_state)?);
                     Some(row)
                 })
                 .collect::<Option<Vec<Row>>>()

@@ -423,3 +423,51 @@ fn batches_come_across_with_their_stock() {
         assert!(line.matches(), "{line:?}");
     }
 }
+
+/// One more file, as the other app writes it, around `messages`.
+fn wrapped(report: &str, messages: &str) -> Vec<u8> {
+    format!(
+        "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>\
+         <REQUESTDESC><REPORTNAME>{report}</REPORTNAME></REQUESTDESC><REQUESTDATA>\
+         {messages}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+    )
+    .into_bytes()
+}
+
+#[test]
+fn a_sale_charged_no_tax_stays_untaxed() {
+    let file = TempFile::new("migrate-untaxed");
+    let mut fyo = indian_company(&file);
+    let mut books = sample();
+    // Steel bottles are taxed at 18%, but this sale charges no GST.
+    books.read(&wrapped(
+        "Day Book",
+        r#"<TALLYMESSAGE><VOUCHER VCHTYPE="Sales" ACTION="Create">
+         <DATE>20260415</DATE><VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+         <VOUCHERNUMBER>90</VOUCHERNUMBER><PARTYLEDGERNAME>Sharma Stores</PARTYLEDGERNAME>
+         <ISINVOICE>Yes</ISINVOICE>
+         <ALLINVENTORYENTRIES.LIST>
+          <STOCKITEMNAME>Steel Bottle 1L</STOCKITEMNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+          <RATE>350.00/Nos</RATE><AMOUNT>700.00</AMOUNT>
+          <ACTUALQTY> 2 Nos</ACTUALQTY><BILLEDQTY> 2 Nos</BILLEDQTY>
+          <BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME>
+           <BATCHNAME>Primary Batch</BATCHNAME><AMOUNT>700.00</AMOUNT>
+           <ACTUALQTY> 2 Nos</ACTUALQTY><BILLEDQTY> 2 Nos</BILLEDQTY></BATCHALLOCATIONS.LIST>
+          <ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>Sales @ 18%</LEDGERNAME>
+           <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>700.00</AMOUNT></ACCOUNTINGALLOCATIONS.LIST>
+         </ALLINVENTORYENTRIES.LIST>
+         <LEDGERENTRIES.LIST><LEDGERNAME>Sharma Stores</LEDGERNAME>
+          <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-700.00</AMOUNT>
+          <BILLALLOCATIONS.LIST><NAME>90</NAME><BILLTYPE>New Ref</BILLTYPE>
+           <AMOUNT>-700.00</AMOUNT></BILLALLOCATIONS.LIST></LEDGERENTRIES.LIST>
+        </VOUCHER></TALLYMESSAGE>"#,
+    ));
+    let plan = plan(&fyo, &books, &options(date(2026, 4, 1)));
+    apply(&mut fyo, &plan, &mut |_, _| {}).unwrap();
+
+    let sale = fyo.get_doc("SalesInvoice", Some("Sales 90")).unwrap();
+    assert_eq!(common::money(&sale, "grandTotal"), "700.00");
+    assert_eq!(sale.table("items")[0].get("tax"), Some(&text("GST-0")));
+    let report = reconcile(&fyo, &plan);
+    assert!(report.matches(), "{report:#?}");
+}

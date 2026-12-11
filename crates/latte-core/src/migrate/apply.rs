@@ -566,6 +566,15 @@ fn write_invoice(
         )));
     }
     save_as(fyo, &mut doc, Some(&name))?;
+    // Saving fills what was left empty, so the total is checked again.
+    if money_of(doc.get("grandTotal")) != invoice.total {
+        return Err(Error::Validation(format!(
+            "Invoice {name} for {} came to {} instead of {} when saved.",
+            invoice.party,
+            super::plan::money(money_of(doc.get("grandTotal"))),
+            super::plan::money(invoice.total)
+        )));
+    }
     doc.submit(fyo)?;
     let schema = if invoice.sales {
         "SalesInvoice"
