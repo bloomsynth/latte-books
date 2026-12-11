@@ -79,6 +79,7 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | Profit And Loss with only expenses | The total is labelled "Total Income (Credit)" | "Total Expense (Debit)" | Books bug |
 | Fiscal year periods in reports | Counted in whole years between From Year and To Year, so periods go missing | The whole span from the From Year's start to the To Year's end | Books bug |
 | Reports' default year | The fiscal year starting this calendar year | The fiscal year today is in | Books bug |
+| "Consolidate Columns" option | Named "Consolidate Columns" | "Total for the Whole Period" in Profit And Loss, "Only the End Date" in the Balance Sheet | Clearer; does the same |
 | Balance Sheet columns | The entries inside each period | The balance at the end of each period | Books bug |
 | Balance Sheet profit | Left out, so the sides differ | A row for the profit not yet closed, and a total that equals the assets | Books bug |
 | Until Date reports' first day | Read from a day before the first period, then left out | Read from the first period's start | Books bug |

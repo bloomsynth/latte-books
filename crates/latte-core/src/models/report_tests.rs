@@ -237,6 +237,41 @@ fn an_empty_profit_and_loss_or_balance_sheet_says_which_days_it_covered() {
 }
 
 #[test]
+fn the_one_column_option_says_what_it_shows_and_needs_two_periods() {
+    let label = |filters: Vec<crate::reports::Filter>| {
+        filters
+            .into_iter()
+            .find(|f| f.fieldname == "consolidateColumns")
+            .map(|f| f.label)
+    };
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let mut profit = ProfitAndLoss::default();
+    profit.run_on(&fyo, &formatter, APRIL_10).unwrap();
+    assert_eq!(
+        label(profit.filters(&fyo)).as_deref(),
+        Some("Total for the Whole Period")
+    );
+    let mut balance = BalanceSheet::default();
+    balance.run_on(&fyo, &formatter, APRIL_10).unwrap();
+    assert_eq!(
+        label(balance.filters(&fyo)).as_deref(),
+        Some("Only the End Date")
+    );
+
+    // One period has nothing to put together, so the option isn't offered.
+    profit.set("count", FilterValue::Int(1));
+    assert_eq!(label(profit.filters(&fyo)), None);
+    let mut yearly = ProfitAndLoss::default();
+    yearly.set("basedOn", FilterValue::Text("Fiscal Year".into()));
+    yearly.set("periodicity", FilterValue::Text("Yearly".into()));
+    yearly.run_on(&fyo, &formatter, APRIL_10).unwrap();
+    assert_eq!(label(yearly.filters(&fyo)), None);
+    yearly.set("periodicity", FilterValue::Text("Quarterly".into()));
+    assert!(label(yearly.filters(&fyo)).is_some());
+}
+
+#[test]
 fn profit_and_loss_with_only_income_shows_it() {
     let mut fyo = rupees(payments());
     let mut doc = invoice(

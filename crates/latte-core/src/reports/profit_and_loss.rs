@@ -149,8 +149,8 @@ impl Report for ProfitAndLoss {
         "profit-and-loss"
     }
 
-    fn filters(&self, _fyo: &Fyo) -> Vec<Filter> {
-        self.base.filters()
+    fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
+        self.base.filters(fyo)
     }
 
     fn get(&self, fieldname: &str) -> FilterValue {

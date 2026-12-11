@@ -260,6 +260,12 @@ impl AccountReport {
         if self.consolidate_columns {
             return vec![DateRange { from_date, to_date }];
         }
+        self.periods(fyo)
+    }
+
+    /// A range per period, latest first, as if Consolidate Columns were off.
+    fn periods(&self, fyo: &Fyo) -> Vec<DateRange> {
+        let (from_date, to_date) = self.from_and_to_dates(fyo);
 
         let months = months_of(&self.periodicity);
         let minus = |date: Date| {
@@ -315,8 +321,9 @@ impl AccountReport {
         filters
     }
 
-    /// `getFilters`.
-    pub fn filters(&self) -> Vec<Filter> {
+    /// `getFilters`. Latte leaves out Consolidate Columns when the report has only one
+    /// period anyway.
+    pub fn filters(&self, fyo: &Fyo) -> Vec<Filter> {
         let options = |options: &[&str]| {
             options
                 .iter()
@@ -358,11 +365,19 @@ impl AccountReport {
             filters
                 .push(Filter::new("toYear", "To Year", FilterKind::Int { min: 2000 }).required());
         }
-        filters.push(Filter::new(
-            "consolidateColumns",
-            "Consolidate Columns",
-            FilterKind::Check,
-        ));
+        // Books calls it "Consolidate Columns"; Latte says what the one column shows.
+        let consolidate = if self.cumulative {
+            "Only the End Date"
+        } else {
+            "Total for the Whole Period"
+        };
+        if self.periods(fyo).len() > 1 {
+            filters.push(Filter::new(
+                "consolidateColumns",
+                consolidate,
+                FilterKind::Check,
+            ));
+        }
         filters.push(Filter::new(
             "hideGroupAmounts",
             "Hide Group Amounts",
