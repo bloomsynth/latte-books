@@ -12,6 +12,7 @@ use super::balances::{Balances, balances_at};
 use super::books::{Amount, SourceBooks};
 use super::chart::{self, Nature};
 use super::history::{self, History};
+use super::inventory::{self, Inventory};
 use crate::Fyo;
 use crate::models::helpers::single_text;
 
@@ -158,6 +159,8 @@ pub struct Plan {
     pub balances: Balances,
     /// The vouchers from the cut-over on, when they are brought.
     pub history: History,
+    /// The stock those vouchers move.
+    pub inventory: Inventory,
 }
 
 /// The name of the item that carries opening bills.
@@ -188,6 +191,7 @@ impl Plan {
             ("invoices", self.history.invoices()),
             ("payments", self.history.payments()),
             ("journal entries", self.history.journals()),
+            ("stock movements", self.inventory.moves.len()),
         ]
     }
 }
@@ -904,6 +908,60 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             plan.note(Level::Warning, text);
         }
         plan.history = h;
+
+        let cx = inventory::Context {
+            books,
+            cutover: options.cutover,
+            item_of: &item_of,
+            locations: &plan.locations,
+            default_location: &plan.default_location,
+            opening: &plan.stock,
+        };
+        let stock = inventory::plan(&cx);
+        if !stock.moves.is_empty() {
+            plan.note(
+                Level::Info,
+                format!(
+                    "The vouchers move stock {} times; that comes across as stock movements, which don't post to the ledger.",
+                    stock.moves.len()
+                ),
+            );
+        }
+        for (voucher, item, quantity) in &stock.short {
+            plan.note(
+                Level::Warning,
+                format!(
+                    "Voucher {voucher} takes {quantity} more of {item} than its location holds; Latte Books can't go below nil, so that much is left out."
+                ),
+            );
+        }
+        for item in &stock.unknown {
+            plan.note(
+                Level::Warning,
+                format!(
+                    "Stock item {item} isn't in the masters file, so its movements aren't brought."
+                ),
+            );
+        }
+        if books
+            .items
+            .values()
+            .any(|i| i.opening.iter().any(|o| o.batch.is_some()))
+            || books
+                .vouchers
+                .iter()
+                .any(|v| v.stock.iter().any(|s| s.batch.is_some()))
+        {
+            plan.note(
+                Level::Info,
+                "Batches aren't brought: each item's stock comes across as one.",
+            );
+        }
+        // Balances are checked once the last of the vouchers, stock ones included, is in.
+        if let Some(last) = stock.moves.iter().map(|m| m.date).max() {
+            plan.history.until = Some(plan.history.until.map_or(last, |u| u.max(last)));
+        }
+        plan.inventory = stock;
     } else if balances.after_cutover > 0 {
         plan.note(
             Level::Info,
