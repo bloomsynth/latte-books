@@ -462,6 +462,10 @@ impl SettingsPage {
             crate::updater::state(cx),
             crate::updater::State::Available(_)
         );
+        let updating = matches!(
+            crate::updater::state(cx),
+            crate::updater::State::Updating(_)
+        );
         div()
             .v_flex()
             .p_4()
@@ -517,6 +521,9 @@ impl SettingsPage {
                     }),
             )
             .children(status.map(|status| div().text_12().text_color(gray(700)).child(status)))
+            .when(updating, |d| {
+                d.child(crate::widgets::progress_bar(crate::updater::fraction(cx)))
+            })
     }
 
     /// Not in Books: System's Advanced, folded until its heading is clicked. It holds the
