@@ -1128,6 +1128,29 @@ impl RenderOnce for ModalFrame {
     }
 }
 
+/// Not in Books: a thin bar, filled to `fraction` (0 to 1), empty and darker while that
+/// isn't known. Updating shows it under its progress (`crate::updater`).
+pub fn progress_bar(fraction: Option<f32>) -> Div {
+    div()
+        .w_full()
+        .h_1p5()
+        .rounded(books::radius())
+        .bg(if fraction.is_some() {
+            gray(200)
+        } else {
+            gray(300)
+        })
+        .when_some(fraction, |d, fraction| {
+            d.child(
+                div()
+                    .h_1p5()
+                    .rounded(books::radius())
+                    .bg(books::color("blue", 500))
+                    .w(relative(fraction.clamp(0., 1.))),
+            )
+        })
+}
+
 /// `Loading.vue`: a 384px card at the window's bottom right with a message and a bar,
 /// empty and darker while the percent is below 0 (not known yet).
 pub fn loading(message: impl Into<SharedString>, percent: f64, window: &Window) -> Deferred {

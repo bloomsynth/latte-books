@@ -11,10 +11,15 @@
 //! Linux the AppImage, then the app opens again. A .deb can't update itself, so it gets a
 //! link to the release instead.
 //!
+//! While it updates, the sidebar's foot and Settings → System show the step it is on
+//! (downloading, with how much is done, checking the signature, installing, restarting).
+//! If a step fails, they say which one and why, and the sidebar offers to try again.
+//!
 //! A debug build doesn't check, unless `LATTE_UPDATE_ENDPOINT` names a `latest.json` to
 //! try it with.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::Duration;
 
 use cargo_packager_updater::semver::Version;
@@ -48,8 +53,122 @@ pub enum State {
     Checking,
     UpToDate,
     Available(Arc<Update>),
-    Installing,
+    Updating(Progress),
     Failed(String),
+}
+
+/// A step of updating, in the order they happen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Downloading,
+    /// Checking the download's signature.
+    Verifying,
+    Installing,
+    Restarting,
+}
+
+impl Stage {
+    fn from_u8(n: u8) -> Self {
+        match n {
+            0 => Self::Downloading,
+            1 => Self::Verifying,
+            2 => Self::Installing,
+            _ => Self::Restarting,
+        }
+    }
+}
+
+/// How far an update has got.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Progress {
+    pub version: String,
+    pub stage: Stage,
+    /// Bytes downloaded so far.
+    pub received: u64,
+    /// The download's size, when the server says it.
+    pub total: Option<u64>,
+}
+
+impl Progress {
+    /// How much of the download is done, from 0 to 1, when its size is known.
+    pub fn fraction(&self) -> Option<f32> {
+        match self.stage {
+            Stage::Downloading => self
+                .total
+                .filter(|&total| total > 0)
+                .map(|total| (self.received as f64 / total as f64).clamp(0.0, 1.0) as f32),
+            _ => Some(1.0),
+        }
+    }
+
+    /// One short line for the sidebar: "Downloading update… 42%".
+    pub fn short_text(&self) -> String {
+        match self.stage {
+            Stage::Downloading => match self.fraction() {
+                Some(f) => format!("{} {}%", t("Downloading update…"), (f * 100.0).floor()),
+                None => format!("{} {}", t("Downloading update…"), megabytes(self.received)),
+            },
+            Stage::Verifying => t("Checking the download…"),
+            Stage::Installing => t("Installing the update…"),
+            Stage::Restarting => t("Restarting…"),
+        }
+    }
+
+    /// The full line for Settings: "Downloading Latte Books 0.2.0: 12.3 MB of 40.1 MB (30%)".
+    pub fn long_text(&self) -> String {
+        let name = format!("{} {}", t("Latte Books"), self.version);
+        match self.stage {
+            Stage::Downloading => {
+                let done = match self.total.filter(|&total| total > 0) {
+                    Some(total) => format!(
+                        "{} {} {} ({}%)",
+                        megabytes(self.received),
+                        t("of"),
+                        megabytes(total),
+                        (self.fraction().unwrap_or(0.0) * 100.0).floor()
+                    ),
+                    None => megabytes(self.received),
+                };
+                format!("{} {name}: {done}", t("Downloading"))
+            }
+            Stage::Verifying => {
+                format!("{} {name}.", t("Checking the signature of the downloaded"))
+            }
+            Stage::Installing => format!("{} {name}…", t("Installing")),
+            Stage::Restarting => t("Restarting Latte Books…"),
+        }
+    }
+}
+
+/// A size in megabytes with one decimal: "12.3 MB".
+fn megabytes(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+}
+
+/// Updating's progress, written by the download as it goes and read by the window.
+#[derive(Default)]
+struct Shared {
+    stage: AtomicU8,
+    received: AtomicU64,
+    /// 0 while the size isn't known.
+    total: AtomicU64,
+    done: AtomicBool,
+}
+
+impl Shared {
+    fn set_stage(&self, stage: Stage) {
+        self.stage.store(stage as u8, Ordering::Relaxed);
+    }
+
+    fn progress(&self, version: &str) -> Progress {
+        let total = self.total.load(Ordering::Relaxed);
+        Progress {
+            version: version.to_owned(),
+            stage: Stage::from_u8(self.stage.load(Ordering::Relaxed)),
+            received: self.received.load(Ordering::Relaxed),
+            total: (total > 0).then_some(total),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -57,6 +176,8 @@ struct Updates {
     state: State,
     /// The update dialog is open.
     dialog: bool,
+    /// Why the last try at updating failed, until the next try.
+    error: Option<String>,
 }
 
 impl Global for Updates {}
@@ -136,7 +257,7 @@ async fn check(cx: &mut AsyncApp) {
     };
     if matches!(
         cx.update(|cx| state(cx)),
-        State::Checking | State::Installing
+        State::Checking | State::Updating(_)
     ) {
         return;
     }
@@ -189,41 +310,107 @@ fn close_dialog(cx: &mut App) {
 }
 
 /// Downloads the update, checks its signature and installs it, then opens the app again.
+/// The sidebar and Settings show each step and how much is downloaded as it goes.
 fn install(update: Arc<Update>, window: &mut Window, cx: &mut App) {
     close_dialog(cx);
-    set_state(State::Installing, cx);
+    cx.default_global::<Updates>().error = None;
+    let version = update.version.clone();
+    let shared = Arc::new(Shared::default());
+    set_state(State::Updating(shared.progress(&version)), cx);
     window
         .spawn(cx, async move |cx| {
-            let task_update = update.clone();
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    // On Windows this starts the new installer and ends the app; the
-                    // installer opens it again.
-                    task_update
-                        .download_and_install()
-                        .map_err(|e| e.to_string())
+            let task = cx.background_executor().spawn({
+                let update = update.clone();
+                let shared = shared.clone();
+                async move {
+                    let result = download_and_install(&update, &shared);
+                    shared.done.store(true, Ordering::Release);
+                    result
+                }
+            });
+            // Shows how far along it is until it's done.
+            while !shared.done.load(Ordering::Acquire) {
+                cx.background_executor()
+                    .timer(Duration::from_millis(150))
+                    .await;
+                let progress = shared.progress(&version);
+                cx.update(|_, cx| {
+                    if matches!(state(cx), State::Updating(ref p) if *p != progress) {
+                        set_state(State::Updating(progress), cx);
+                    }
                 })
-                .await;
+                .ok();
+            }
+            let result = task.await;
             cx.update(|window, cx| match result {
                 Ok(()) => {
+                    set_state(
+                        State::Updating(Progress {
+                            stage: Stage::Restarting,
+                            ..shared.progress(&version)
+                        }),
+                        cx,
+                    );
                     if let Some(appimage) = std::env::var_os("APPIMAGE") {
                         cx.set_restart_path(appimage.into());
                     }
                     cx.restart();
                 }
                 Err(e) => {
+                    cx.default_global::<Updates>().error = Some(e.clone());
                     set_state(State::Available(update), cx);
-                    show_toast(
-                        Toast::new(format!("{}: {e}", t("Couldn't update")), DialogKind::Error),
-                        window,
-                        cx,
-                    );
+                    show_toast(Toast::new(e, DialogKind::Error), window, cx);
                 }
             })
             .ok();
         })
         .detach();
+}
+
+/// Downloads the update, checks its signature and installs it, noting each step in
+/// `shared`. A failure says which step it was in plain words, then what went wrong.
+fn download_and_install(update: &Update, shared: &Shared) -> Result<(), String> {
+    let bytes = update
+        .download_extended(
+            |chunk, total| {
+                shared.received.fetch_add(chunk as u64, Ordering::Relaxed);
+                if let Some(total) = total {
+                    shared.total.store(total, Ordering::Relaxed);
+                }
+            },
+            || shared.set_stage(Stage::Verifying),
+        )
+        .map_err(|e| {
+            let stage = Stage::from_u8(shared.stage.load(Ordering::Relaxed));
+            failure(stage, &e)
+        })?;
+    shared.set_stage(Stage::Installing);
+    // On Windows this starts the new installer and ends the app; the installer opens it
+    // again.
+    update
+        .install(bytes)
+        .map_err(|e| failure(Stage::Installing, &e))
+}
+
+/// What to tell someone when updating fails at `stage`.
+fn failure(stage: Stage, e: &cargo_packager_updater::Error) -> String {
+    use cargo_packager_updater::Error;
+    let what = match (stage, e) {
+        (_, Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_)) => t(
+            "The downloaded update didn't match its signature, so it wasn't installed. Nothing has changed. Try again later",
+        ),
+        (Stage::Downloading, _) => {
+            t("Couldn't download the update. Check your internet connection and try again")
+        }
+        (Stage::Verifying, _) => t("Couldn't check the downloaded update"),
+        (Stage::Installing | Stage::Restarting, _) => t("Couldn't install the update"),
+    };
+    format!("{what} ({e})")
+}
+
+/// Why the last try at updating failed, if it did.
+pub fn last_error(cx: &App) -> Option<String> {
+    cx.try_global::<Updates>().and_then(|u| u.error.clone())
 }
 
 /// The update dialog, drawn by the window's root while it is open.
@@ -236,6 +423,9 @@ pub fn dialog_element(window: &Window, cx: &App) -> Option<AnyElement> {
     };
     let title = format!("{} {}", t("Latte Books"), update.version);
     let mut detail = format!("{} {}.", t("Version"), update.version);
+    if let Some(error) = last_error(cx) {
+        detail = format!("{}: {error}\n\n{detail}", t("The last try failed"));
+    }
     detail = match update
         .body
         .as_deref()
@@ -290,11 +480,40 @@ pub fn dialog_element(window: &Window, cx: &App) -> Option<AnyElement> {
     )
 }
 
-/// What the sidebar's foot says under the version: an update to install, or one under way.
-pub fn sidebar_notice(cx: &App) -> Option<(String, bool)> {
+/// What the sidebar's foot shows under the version.
+pub enum Notice {
+    /// An update to install, or to try again after a failure; clicking opens the dialog.
+    Available { text: String, failed: bool },
+    /// An update under way, with how much of it is done when that's known.
+    Updating { text: String, fraction: Option<f32> },
+}
+
+/// What the sidebar's foot shows under the version: an update to install, or one under way.
+pub fn sidebar_notice(cx: &App) -> Option<Notice> {
     match state(cx) {
-        State::Available(update) => Some((format!("{} v{}", t("Update to"), update.version), true)),
-        State::Installing => Some((t("Updating…"), false)),
+        State::Available(update) => Some(match last_error(cx) {
+            Some(_) => Notice::Available {
+                text: t("Update failed. Try again"),
+                failed: true,
+            },
+            None => Notice::Available {
+                text: format!("{} v{}", t("Update to"), update.version),
+                failed: false,
+            },
+        }),
+        State::Updating(progress) => Some(Notice::Updating {
+            text: progress.short_text(),
+            fraction: progress.fraction(),
+        }),
+        _ => None,
+    }
+}
+
+/// How much of the update is done, from 0 to 1, for Settings' bar; `None` when no update
+/// is under way or its size isn't known yet.
+pub fn fraction(cx: &App) -> Option<f32> {
+    match state(cx) {
+        State::Updating(progress) => progress.fraction(),
         _ => None,
     }
 }
@@ -310,13 +529,83 @@ pub fn status_text(cx: &App) -> Option<String> {
             latte_core::VERSION,
             t("is the latest version.")
         )),
-        State::Available(update) => Some(format!(
-            "{} {} {}",
-            t("Latte Books"),
-            update.version,
-            t("is available.")
-        )),
-        State::Installing => Some(t("Updating…")),
+        State::Available(update) => Some(match last_error(cx) {
+            Some(error) => format!("{}: {error}", t("Updating failed")),
+            None => format!(
+                "{} {} {}",
+                t("Latte Books"),
+                update.version,
+                t("is available.")
+            ),
+        }),
+        State::Updating(progress) => Some(progress.long_text()),
         State::Failed(e) => Some(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Progress, Stage, failure};
+
+    fn progress(stage: Stage, received: u64, total: Option<u64>) -> Progress {
+        Progress {
+            version: "0.2.0".to_owned(),
+            stage,
+            received,
+            total,
+        }
+    }
+
+    #[test]
+    fn download_shows_percent_and_megabytes() {
+        let p = progress(Stage::Downloading, 12_345_678, Some(40_100_000));
+        assert_eq!(p.short_text(), "Downloading update… 30%");
+        assert_eq!(
+            p.long_text(),
+            "Downloading Latte Books 0.2.0: 12.3 MB of 40.1 MB (30%)"
+        );
+    }
+
+    #[test]
+    fn download_of_unknown_size_shows_megabytes_only() {
+        let p = progress(Stage::Downloading, 2_500_000, None);
+        assert_eq!(p.fraction(), None);
+        assert_eq!(p.short_text(), "Downloading update… 2.5 MB");
+        assert_eq!(p.long_text(), "Downloading Latte Books 0.2.0: 2.5 MB");
+    }
+
+    #[test]
+    fn fraction_stays_between_zero_and_one() {
+        assert_eq!(progress(Stage::Downloading, 0, Some(0)).fraction(), None);
+        assert_eq!(
+            progress(Stage::Downloading, 50, Some(40)).fraction(),
+            Some(1.0)
+        );
+        assert_eq!(progress(Stage::Installing, 0, None).fraction(), Some(1.0));
+    }
+
+    #[test]
+    fn each_stage_says_what_it_is_doing() {
+        assert_eq!(
+            progress(Stage::Verifying, 0, None).short_text(),
+            "Checking the download…"
+        );
+        assert_eq!(
+            progress(Stage::Installing, 0, None).long_text(),
+            "Installing Latte Books 0.2.0…"
+        );
+        assert_eq!(
+            progress(Stage::Restarting, 0, None).short_text(),
+            "Restarting…"
+        );
+    }
+
+    #[test]
+    fn a_bad_signature_is_told_apart_from_a_network_failure() {
+        let bad = cargo_packager_updater::Error::SignatureUtf8("x".into());
+        assert!(failure(Stage::Verifying, &bad).starts_with("The downloaded update didn't match"));
+        let net = cargo_packager_updater::Error::Network("timed out".into());
+        assert!(failure(Stage::Downloading, &net).starts_with("Couldn't download the update."));
+        assert!(failure(Stage::Installing, &net).starts_with("Couldn't install the update ("));
     }
 }
