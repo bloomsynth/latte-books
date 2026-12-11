@@ -191,14 +191,27 @@ fn party_balances(fyo: &Fyo, until: &str) -> IndexMap<String, Amount> {
 
 /// Compares the company, as it is now, with what the plan expected.
 pub fn reconcile(fyo: &Fyo, plan: &Plan) -> Report {
-    let until = plan
+    let opening = plan
         .opening_date
         .map(|d| d.to_string())
         .unwrap_or_else(|| "9999-12-31".into());
+    // With the vouchers brought, balances are compared on the last one's day.
+    let until = plan
+        .history
+        .until
+        .map(|d| d.to_string())
+        .unwrap_or_else(|| opening.clone());
     let accounts = ledger_balances(fyo, "account", &until);
     let parties = party_balances(fyo, &until);
 
     let mut expected = plan.expected.clone();
+    for (account, movement) in &plan.history.movements {
+        *expected.entry(account.clone()).or_default() += movement;
+    }
+    let mut expected_parties = plan.expected_parties.clone();
+    for (party, movement) in &plan.history.party_movements {
+        *expected_parties.entry(party.clone()).or_default() += movement;
+    }
     // Receivables and payables, which the parties' documents carry.
     let account_of_party = |name: &str| -> Option<String> {
         match fyo.get_value("Party", Some(name), "defaultAccount") {
@@ -206,7 +219,7 @@ pub fn reconcile(fyo: &Fyo, plan: &Plan) -> Report {
             _ => None,
         }
     };
-    for (party, balance) in &plan.expected_parties {
+    for (party, balance) in &expected_parties {
         if let Some(account) = account_of_party(party) {
             *expected.entry(account).or_default() += balance;
         }
@@ -239,7 +252,7 @@ pub fn reconcile(fyo: &Fyo, plan: &Plan) -> Report {
             });
         }
     }
-    for (party, value) in &plan.expected_parties {
+    for (party, value) in &expected_parties {
         report.parties.push(Line {
             name: party.clone(),
             sources: Vec::new(),
@@ -253,7 +266,7 @@ pub fn reconcile(fyo: &Fyo, plan: &Plan) -> Report {
         fields: Some(vec!["item".into(), "quantity".into(), "rate".into()]),
         filters: QueryFilter::from([(
             "date".to_owned(),
-            Filter::op("<=", format!("{until}T23:59:59.999Z")),
+            Filter::op("<=", format!("{opening}T23:59:59.999Z")),
         )]),
         ..GetAllOptions::default()
     };

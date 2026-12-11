@@ -191,6 +191,7 @@ impl AppImport {
                 let options = Options {
                     cutover,
                     places: self.places.clone(),
+                    history: false,
                 };
                 Some(plan::plan(&self.session.borrow().fyo, books, &options))
             }
