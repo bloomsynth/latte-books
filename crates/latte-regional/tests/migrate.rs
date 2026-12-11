@@ -423,3 +423,86 @@ fn batches_come_across_with_their_stock() {
         assert!(line.matches(), "{line:?}");
     }
 }
+
+/// One more file, as the other app writes it, around `messages`.
+fn wrapped(report: &str, messages: &str) -> Vec<u8> {
+    format!(
+        "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>\
+         <REQUESTDESC><REPORTNAME>{report}</REPORTNAME></REQUESTDESC><REQUESTDATA>\
+         {messages}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+    )
+    .into_bytes()
+}
+
+#[test]
+fn a_sale_charged_no_tax_stays_untaxed() {
+    let file = TempFile::new("migrate-untaxed");
+    let mut fyo = indian_company(&file);
+    let mut books = sample();
+    // Steel bottles are taxed at 18%, but this sale charges no GST.
+    books.read(&wrapped(
+        "Day Book",
+        r#"<TALLYMESSAGE><VOUCHER VCHTYPE="Sales" ACTION="Create">
+         <DATE>20260415</DATE><VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+         <VOUCHERNUMBER>90</VOUCHERNUMBER><PARTYLEDGERNAME>Sharma Stores</PARTYLEDGERNAME>
+         <ISINVOICE>Yes</ISINVOICE>
+         <ALLINVENTORYENTRIES.LIST>
+          <STOCKITEMNAME>Steel Bottle 1L</STOCKITEMNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+          <RATE>350.00/Nos</RATE><AMOUNT>700.00</AMOUNT>
+          <ACTUALQTY> 2 Nos</ACTUALQTY><BILLEDQTY> 2 Nos</BILLEDQTY>
+          <BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME>
+           <BATCHNAME>Primary Batch</BATCHNAME><AMOUNT>700.00</AMOUNT>
+           <ACTUALQTY> 2 Nos</ACTUALQTY><BILLEDQTY> 2 Nos</BILLEDQTY></BATCHALLOCATIONS.LIST>
+          <ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>Sales @ 18%</LEDGERNAME>
+           <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>700.00</AMOUNT></ACCOUNTINGALLOCATIONS.LIST>
+         </ALLINVENTORYENTRIES.LIST>
+         <LEDGERENTRIES.LIST><LEDGERNAME>Sharma Stores</LEDGERNAME>
+          <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-700.00</AMOUNT>
+          <BILLALLOCATIONS.LIST><NAME>90</NAME><BILLTYPE>New Ref</BILLTYPE>
+           <AMOUNT>-700.00</AMOUNT></BILLALLOCATIONS.LIST></LEDGERENTRIES.LIST>
+        </VOUCHER></TALLYMESSAGE>"#,
+    ));
+    let plan = plan(&fyo, &books, &options(date(2026, 4, 1)));
+    apply(&mut fyo, &plan, &mut |_, _| {}).unwrap();
+
+    let sale = fyo.get_doc("SalesInvoice", Some("Sales 90")).unwrap();
+    assert_eq!(common::money(&sale, "grandTotal"), "700.00");
+    assert_eq!(sale.table("items")[0].get("tax"), Some(&text("GST-0")));
+    let report = reconcile(&fyo, &plan);
+    assert!(report.matches(), "{report:#?}");
+}
+
+#[test]
+fn a_stock_ledger_with_a_balance_is_the_stock_in_the_accounts() {
+    let file = TempFile::new("migrate-stock-ledger");
+    let mut fyo = indian_company(&file);
+    let mut books = sample();
+    // Kept by hand, as when the accounts aren't tied to the items: here it holds what
+    // the items do.
+    books.read(&wrapped(
+        "All Masters",
+        r#"<TALLYMESSAGE><LEDGER NAME="Closing Stock" ACTION="Create">
+         <PARENT>Stock-in-Hand</PARENT><OPENINGBALANCE>-70000.00</OPENINGBALANCE>
+        </LEDGER></TALLYMESSAGE>"#,
+    ));
+    let plan = plan(&fyo, &books, &options(date(2026, 4, 1)));
+    assert!(
+        plan.warnings().all(|n| !n.text.contains("differ by")),
+        "{:?}",
+        plan.notes
+    );
+    let line = |account: &str| {
+        plan.journal
+            .iter()
+            .find(|(a, _)| a == account)
+            .map(|(_, v)| *v)
+    };
+    assert_eq!(line("Closing Stock"), Some(7_000_000));
+    assert_eq!(line("Stock In Hand"), None);
+    // The items still bring their stock.
+    assert!(!plan.stock.is_empty());
+
+    apply(&mut fyo, &plan, &mut |_, _| {}).unwrap();
+    let report = reconcile(&fyo, &plan);
+    assert!(report.matches(), "{report:#?}");
+}
