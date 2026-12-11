@@ -5,9 +5,12 @@
 //! and items ([`plan`]), written in one transaction ([`apply`]), and checked against the
 //! source ([`reconcile`]). A country's tax details go through its [`TaxRules`].
 
+pub mod apply;
 pub mod balances;
 pub mod books;
 pub mod chart;
+pub mod plan;
+pub mod reconcile;
 pub mod xml;
 
 use latte_db::DocValueMap;

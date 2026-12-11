@@ -2,6 +2,7 @@
 //! GSTR-3B, reverse charge and GST settings tab.
 
 pub mod gstr;
+mod import;
 mod models;
 pub mod print;
 mod settings;
@@ -105,5 +106,9 @@ impl Region for India {
         doc: &Doc,
     ) -> Result<Map<String, Value>, Error> {
         print::values(fyo, formatter, doc)
+    }
+
+    fn import_tax(&self) -> Option<&'static dyn latte_core::migrate::TaxRules> {
+        Some(&import::RULES)
     }
 }
