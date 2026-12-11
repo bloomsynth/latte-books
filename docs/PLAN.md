@@ -431,7 +431,7 @@ request each:
    balances, open bills and stock on the day before the books start in Latte, checked
    against the files. *Done 2026-12-11.*
 2. **Voucher history:** each sales and purchase invoice, payment, receipt, journal, contra
-   and note of the year, posted as Tally posted it.
+   and note from the start date on, posted as Tally posted it. *Done 2026-12-11.*
 3. **Live connection:** read a running TallyPrime over its local port instead of exported
    files.
 4. **Inventory history:** delivery and receipt notes, stock journals, batches and godown

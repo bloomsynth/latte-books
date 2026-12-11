@@ -11,7 +11,7 @@ More apps can be added as sources. If yours isn't there, say which one in
 ## From Tally
 
 The import brings the company as it stood on the day before your books start in Latte
-Books, then checks every balance against the files.
+Books, then each voucher from that day on, and checks every balance against the files.
 
 ### What comes across
 
@@ -26,14 +26,27 @@ Books, then checks every balance against the files.
 | Units, stock groups, godowns | Units, item groups, locations |
 | Stock items | Items with HSN, GST rate and price, and their stock on hand at the average cost |
 | Profit & Loss A/c | Reserves and Surplus, with the profit of the years before |
+| Sales and purchase vouchers from the start date on | Sales and purchase invoices, named after the voucher (Sales 12) or its own number (KT/26-27/7) |
+| Receipts and payments with a party and a cash or bank ledger | Payments, settling the bills the voucher names |
+| Contra and journal vouchers without parties | Journal entries |
+| Any other voucher (credit and debit notes, journals with parties) | A journal entry, with each party's part on an invoice or payment of its own, both through Temporary Opening |
 
 Income and expense ledgers start the year at zero, as a new financial year does. If you
 start in the middle of a year, this year's income and expenses so far come across too.
 
+An invoice gets your GST templates when the taxes they work out are the same as the
+voucher's, so it shows in the GST reports. When they aren't, such as when the voucher
+was rounded off, each of the voucher's lines goes on the invoice as it stands, taxes and
+rounding included, so the books still match. A sale rounded down can't be written as an
+invoice line (an invoice line can't be negative), so it is written the split way. The
+review says how many vouchers went which way. Partial payments are turned on when
+vouchers settle bills, as bills are often paid in parts.
+
 ### What doesn't come across yet
 
-The vouchers themselves (each invoice, payment and journal), cost centres, batches,
-order vouchers and payroll. You keep them in Tally for the years before.
+The vouchers before the start date (keep them in Tally for the years before), stock
+movements of the vouchers (the goods on an invoice don't move stock yet), delivery and
+receipt notes, stock journals, cost centres, batches, order vouchers and payroll.
 
 ### Steps
 
@@ -45,7 +58,8 @@ order vouchers and payroll. You keep them in Tally for the years before.
 2. In Latte Books, make a new company for the same country, then open
    **Tools > Import Wizard > Import from Tally** and add both files.
 3. Pick the day your books start in Latte Books. The start of a financial year is the
-   easiest: balances are brought as they stood on the day before.
+   easiest: balances are brought as they stood on the day before. Leave **Also bring
+   each voucher from this day on** ticked to bring the vouchers you entered since.
 4. Look at **Review**: where each of your own groups goes, and the notes. Change a
    group's place if it should sit elsewhere.
 5. Press **Import**. Everything is written at once, or nothing is if anything fails.
@@ -53,9 +67,9 @@ order vouchers and payroll. You keep them in Tally for the years before.
 ### Checking it
 
 After the import, a table shows every account, party and item with its balance in the
-files and in Latte Books, and a tick where they match. **Open Trial Balance** shows
-the opening trial balance, which should match the one in Tally on the day before your
-start date.
+files and in Latte Books, and a tick where they match, on the day of the last voucher
+(or the day before your start date, without the vouchers). **Open Trial Balance** shows
+the trial balance up to that day, which should match the one in Tally.
 
 Stock is valued at the average cost of what came in, so it can differ a little from
 Tally's value if Tally uses another method. The table shows both.

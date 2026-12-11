@@ -9,6 +9,7 @@ pub mod apply;
 pub mod balances;
 pub mod books;
 pub mod chart;
+pub mod history;
 pub mod plan;
 pub mod reconcile;
 pub mod xml;
@@ -40,7 +41,7 @@ pub struct ExportFile {
 pub const DESKTOP_XML: Source = Source {
     id: "desktop_xml",
     label: "Tally",
-    description: "TallyPrime or Tally.ERP 9: ledgers, parties, items, opening balances, open bills and stock, from its XML export.",
+    description: "TallyPrime or Tally.ERP 9: ledgers, parties, items, opening balances, open bills, stock and vouchers, from its XML export.",
     files: &[
         ExportFile {
             title: "Masters",
@@ -90,6 +91,11 @@ pub trait TaxRules: Send + Sync {
     /// The tax template for an invoice line taxed at `rate` percent, sold or bought
     /// within the company's state or from another.
     fn line_tax(&self, rate: f64, inter_state: bool) -> Option<String>;
+
+    /// Whether a tax, as the export names it, is charged on sales to another state.
+    fn inter_state(&self, _head: &str) -> bool {
+        false
+    }
 
     /// Settings to set from the company's tax number: (schema, field, value).
     fn company_values(&self, tax_id: &str) -> Vec<(&'static str, &'static str, String)>;

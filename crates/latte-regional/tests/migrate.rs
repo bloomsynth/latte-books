@@ -26,6 +26,7 @@ fn options(cutover: jiff::civil::Date) -> Options {
     Options {
         cutover,
         places: Default::default(),
+        history: true,
     }
 }
 
@@ -160,9 +161,8 @@ fn plans_accounts_parties_items_and_openings() {
                 && *v == text("27AAKCK4321M1Z9"))
     );
     assert!(
-        plan.notes
-            .iter()
-            .any(|n| n.level == Level::Info && n.text.contains("opening balances: 1."))
+        plan.notes.iter().any(|n| n.level == Level::Info
+            && n.text.contains("6 vouchers from 2026-04-01 to 2026-05-25"))
     );
 }
 
@@ -208,13 +208,73 @@ fn imports_the_sample_company_and_its_balances_match() {
         .iter()
         .find(|l| l.name == "Debtors")
         .unwrap();
-    assert_eq!(debtors.actual, 826_000 + 190_000);
+    // The openings, then the sales from April on, less the credit note and the receipt.
+    assert_eq!(
+        debtors.actual,
+        826_000 + 190_000 + 123_900 + 35_300 + 23_600 - 59_000 - 35_300
+    );
     let temporary = report
         .accounts
         .iter()
         .find(|l| l.name == "Temporary Opening")
         .unwrap();
     assert_eq!(temporary.actual, 0);
+
+    // The vouchers from the start date on.
+    assert_eq!(applied.taxed_invoices, 1);
+    let value = |schema: &str, name: &str, field: &str| fyo.get_value(schema, Some(name), field);
+    // A sale whose taxes come out the same is written with its GST template.
+    assert_eq!(
+        value("SalesInvoice", "Sales 4", "party"),
+        Some(text("Walk-in Customer"))
+    );
+    // One rounded up is written line by line, rounding included.
+    assert!(value("SalesInvoice", "Sales 6", "party").is_some());
+    // One rounded down is a journal entry, and the customer's part an invoice the
+    // receipt then settles.
+    let outstanding = |name: &str| match value("SalesInvoice", name, "outstandingAmount") {
+        Some(DocValue::Money(m)) => m.round(None),
+        other => format!("{other:?}"),
+    };
+    assert_eq!(outstanding("Sales 5"), "0.00");
+    // The credit note settles part of the opening bill it names, 2,900.
+    assert_eq!(outstanding("2"), "2310.00");
+}
+
+#[test]
+fn without_the_vouchers_only_the_openings_come_across() {
+    let file = TempFile::new("migrate-openings");
+    let mut fyo = indian_company(&file);
+    let books = sample();
+    let mut options = options(date(2026, 4, 1));
+    options.history = false;
+    let plan = plan(&fyo, &books, &options);
+    assert!(plan.history.entries.is_empty());
+    let mut no_progress = |_, _| {};
+    let applied = apply(&mut fyo, &plan, &mut no_progress).unwrap();
+    assert_eq!(applied.history_docs, 0);
+    let report = reconcile(&fyo, &plan);
+    assert!(report.matches(), "{report:#?}");
+    let debtors = report
+        .accounts
+        .iter()
+        .find(|l| l.name == "Debtors")
+        .unwrap();
+    assert_eq!(debtors.actual, 826_000 + 190_000);
+    // Opening bills keep the names they had.
+    for doc in &plan.opening_docs {
+        if let Some(name) = &doc.name {
+            let schema = match doc.kind {
+                OpeningKind::SalesInvoice => "SalesInvoice",
+                _ => "PurchaseInvoice",
+            };
+            assert_eq!(
+                fyo.get_value(schema, Some(name), "party"),
+                Some(text(&doc.party)),
+                "{name}"
+            );
+        }
+    }
 }
 
 #[test]

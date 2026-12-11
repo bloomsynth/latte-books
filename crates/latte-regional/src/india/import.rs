@@ -20,6 +20,10 @@ fn template(prefix: &str, rate: f64) -> Option<String> {
 }
 
 impl TaxRules for IndianImport {
+    fn inter_state(&self, head: &str) -> bool {
+        self.tax_account(head) == Some("IGST")
+    }
+
     fn tax_account(&self, head: &str) -> Option<&'static str> {
         let head = head.to_lowercase();
         if head.contains("integrated") {

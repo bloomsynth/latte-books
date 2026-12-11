@@ -386,7 +386,7 @@ mod tests {
         assert_eq!(books.groups.len(), 30);
         assert_eq!(books.ledgers.len(), 17);
         assert_eq!(books.items.len(), 2);
-        assert_eq!(books.vouchers.len(), 11);
+        assert_eq!(books.vouchers.len(), 16);
         assert!(!books.damaged);
         assert_eq!(books.base_type("GST Sales"), Some("Sales"));
         assert_eq!(books.nature("Mumbai Customers"), Nature::Debtors);
@@ -448,7 +448,7 @@ mod tests {
 
         assert_eq!(b.counted, 8);
         assert_eq!(b.not_posted, 2);
-        assert_eq!(b.after_cutover, 1);
+        assert_eq!(b.after_cutover, 6);
         assert!(b.unbalanced.is_empty());
 
         assert_eq!(b.bills["Sharma Stores"].len(), 1);

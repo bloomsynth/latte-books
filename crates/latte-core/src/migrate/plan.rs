@@ -11,6 +11,7 @@ use latte_db::{DocValue, DocValueMap, GetAllOptions};
 use super::balances::{Balances, balances_at};
 use super::books::{Amount, SourceBooks};
 use super::chart::{self, Nature};
+use super::history::{self, History};
 use crate::Fyo;
 use crate::models::helpers::single_text;
 
@@ -23,6 +24,8 @@ pub struct Options {
     /// The day the books start in Latte; balances are brought as at the day before.
     pub cutover: Date,
     pub places: Places,
+    /// Whether the vouchers dated on or after the cut-over come across as documents.
+    pub history: bool,
 }
 
 /// An account of the company, as the plan sees it.
@@ -153,6 +156,8 @@ pub struct Plan {
     pub stock_account: String,
     pub notes: Vec<Note>,
     pub balances: Balances,
+    /// The vouchers from the cut-over on, when they are brought.
+    pub history: History,
 }
 
 /// The name of the item that carries opening bills.
@@ -180,6 +185,9 @@ impl Plan {
             ("opening bills and advances", self.opening_docs.len()),
             ("journal lines", self.journal.len()),
             ("stock rows", self.stock.len()),
+            ("invoices", self.history.invoices()),
+            ("payments", self.history.payments()),
+            ("journal entries", self.history.journals()),
         ]
     }
 }
@@ -832,7 +840,71 @@ pub fn plan(fyo: &Fyo, books: &SourceBooks, options: &Options) -> Plan {
             .collect();
         plan.note(Level::Info, format!("Not imported: {}.", kinds.join(", ")));
     }
-    if balances.after_cutover > 0 {
+    if options.history {
+        let account_types: IndexMap<String, String> = accounts
+            .iter()
+            .map(|(name, a)| (name.clone(), a.account_type.clone()))
+            .collect();
+        let mut item_names = names(fyo, "Item");
+        item_names.extend(plan.items.iter().map(|i| i.name.clone()));
+        item_names.insert(OPENING_ITEM.to_owned());
+        item_names.insert(history::VOUCHER_ITEM.to_owned());
+        let temporary = plan.temporary_account.clone();
+        let mut cx = history::Context {
+            books,
+            cutover: options.cutover,
+            ledger_accounts: &plan.ledger_accounts,
+            party_of: &party_of,
+            item_of: &item_of,
+            account_types: &account_types,
+            temporary_account: &temporary,
+            rules,
+            item_names,
+        };
+        plan.history = history::plan(&mut cx);
+        let h = std::mem::take(&mut plan.history);
+        let settles_bills = h
+            .entries
+            .iter()
+            .flat_map(|e| &e.docs)
+            .any(|d| matches!(d, history::Document::Payment(p) if !p.against.is_empty()));
+        if settles_bills {
+            // Bills are often paid in parts.
+            plan.settings.push((
+                "AccountingSettings".into(),
+                "enablePartialPayment".into(),
+                DocValue::Bool(true),
+            ));
+            plan.note(
+                Level::Info,
+                "Partial payments are turned on, as bills are paid in parts.",
+            );
+        }
+        if let Some(until) = h.until {
+            let text = format!(
+                "{} vouchers from {} to {until} come across as documents of their own.",
+                h.entries.len(),
+                options.cutover
+            );
+            plan.note(Level::Info, text);
+        }
+        if h.split() > 0 {
+            let text = format!(
+                "{} of them (credit and debit notes, journals with parties, and the like) become a journal entry, with each party's part on an invoice or payment of its own.",
+                h.split()
+            );
+            plan.note(Level::Info, text);
+        }
+        let skipped: Vec<String> = h
+            .skipped
+            .iter()
+            .map(|(voucher, why)| format!("Voucher {voucher} is left out: {why}."))
+            .collect();
+        for text in skipped {
+            plan.note(Level::Warning, text);
+        }
+        plan.history = h;
+    } else if balances.after_cutover > 0 {
         plan.note(
             Level::Info,
             format!(
