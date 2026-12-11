@@ -883,18 +883,31 @@ impl Desk {
                             .child(format!("v{}", latte_core::VERSION)),
                     )
                     // Not in Books: a newer version to update to (`crate::updater`).
-                    .children(crate::updater::sidebar_notice(cx).map(|(text, open)| {
-                        div()
+                    .children(crate::updater::sidebar_notice(cx).map(|notice| {
+                        use crate::updater::Notice;
+                        let notice_div = div()
                             .id("update-notice")
                             .text_12()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(books::color("blue", 500))
-                            .when(open, |d| {
-                                d.cursor_pointer()
-                                    .hover(|d| d.underline())
-                                    .on_click(|_, _, cx| crate::updater::open_dialog(cx))
-                            })
-                            .child(text)
+                            .font_weight(FontWeight::MEDIUM);
+                        match notice {
+                            Notice::Available { text, failed } => notice_div
+                                .text_color(if failed {
+                                    books::color("red", 500)
+                                } else {
+                                    books::color("blue", 500)
+                                })
+                                .cursor_pointer()
+                                .hover(|d| d.underline())
+                                .on_click(|_, _, cx| crate::updater::open_dialog(cx))
+                                .child(text),
+                            Notice::Updating { text, fraction } => notice_div
+                                .v_flex()
+                                .gap_1()
+                                .text_color(books::color("blue", 500))
+                                .child(text)
+                                // Clear of the hide-sidebar button to its right.
+                                .child(div().pr_8().child(crate::widgets::progress_bar(fraction))),
+                        }
                     })),
             )
             .child(
