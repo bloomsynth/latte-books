@@ -41,7 +41,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker};
+use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker, opens_picker};
 use crate::i18n::{t, tr};
 use latte_core::Doc;
 use latte_core::models::base_models::{invoice, lead, sales_quote};
@@ -327,6 +327,8 @@ pub struct FormPage {
     cooldown: Option<(String, std::time::Instant)>,
     /// Enter in an empty multi-line field goes on, before the field takes it.
     _enter_key: Subscription,
+    /// Alt+↓ and the calendar's keys in a date field, before the field takes them.
+    _picker_keys: Subscription,
     /// A value was set or a row added or removed here.
     touched: bool,
     /// The link field a quick edit panel was opened from to make its value, which takes
@@ -428,6 +430,7 @@ impl FormPage {
             scanned: (String::new(), None),
             cooldown: None,
             _enter_key: Self::enter_key(cx),
+            _picker_keys: Self::picker_keys(cx),
             touched: false,
             return_to: None,
         }
@@ -460,6 +463,52 @@ impl FormPage {
                 cx.stop_propagation();
             });
         })
+    }
+
+    /// In a Date or Datetime field: Alt+↓ opens or closes its calendar, and while it is
+    /// open the arrows, PageUp, PageDown, Home and End move in it, Enter picks the day and
+    /// Esc closes it. The field keeps the keyboard either way.
+    fn picker_keys(cx: &mut Context<Self>) -> Subscription {
+        let this = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let Some((key, f)) = this.focused_date(window, cx) else {
+                    return;
+                };
+                let k = &event.keystroke;
+                let open = this.picker.as_ref().is_some_and(|(p, ..)| *p == key);
+                let taken = if opens_picker(k) {
+                    this.toggle_picker(&key, &f, window, cx);
+                    true
+                } else if open {
+                    let picker = this.picker.as_ref().map(|(_, p, _)| p.clone());
+                    picker.is_some_and(|p| p.update(cx, |picker, cx| picker.key(k, cx)))
+                } else {
+                    false
+                };
+                if taken {
+                    cx.stop_propagation();
+                }
+            });
+        })
+    }
+
+    /// The Date or Datetime field the keyboard is in, of this form.
+    fn focused_date(&self, window: &Window, cx: &App) -> Option<(Key, Field)> {
+        let key = self
+            .controls
+            .iter()
+            .find_map(|(key, control)| match control {
+                Control::Input { state, .. } if state.focus_handle(cx).is_focused(window) => {
+                    Some(key.clone())
+                }
+                _ => None,
+            })?;
+        let f = self.field_of(&key)?;
+        is_date(&f).then_some((key, f))
     }
 
     /// The focus is in a multi-line field with nothing in it.
@@ -1205,8 +1254,10 @@ impl FormPage {
                     return;
                 }
                 this.picker = None;
-                // Done with the date, unless the click went on to another control.
+                // Done with the date, unless the click went on to another control, or it
+                // was closed from the keyboard, which stays in the field.
                 if let Some(Control::Input { state, .. }) = this.controls.get(&closed_key)
+                    && !sender.read(cx).closed_by_key()
                     && state.focus_handle(cx).is_focused(window)
                 {
                     window.blur(cx);

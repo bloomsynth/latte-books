@@ -60,6 +60,8 @@ pub struct DatePicker {
     scrolled: bool,
     /// Where the control the picker is under was last drawn, to place the panel by it.
     control: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+    /// Enter or Esc closed it, so the host's input keeps the keyboard.
+    by_key: bool,
 }
 
 impl EventEmitter<DatePicked> for DatePicker {}
@@ -87,6 +89,7 @@ impl DatePicker {
             minutes: ScrollHandle::new(),
             scrolled: false,
             control: Default::default(),
+            by_key: false,
         }
     }
 
@@ -107,6 +110,11 @@ impl DatePicker {
         }
         self.months_view = false;
         cx.notify();
+    }
+
+    /// It was closed with Enter or Esc, not a click: the host's input keeps the keyboard.
+    pub fn closed_by_key(&self) -> bool {
+        self.by_key
     }
 
     /// A key pressed in the host's input while the picker is open. True when the picker
@@ -133,8 +141,18 @@ impl DatePicker {
             }
             "home" if !shift => self.move_cursor(Some(c.first_of_month()), cx),
             "end" if !shift => self.move_cursor(Some(c.last_of_month()), cx),
-            "enter" if !shift => self.pick(c, cx),
-            "escape" => cx.emit(PickerClosed),
+            "enter" if !shift => {
+                self.by_key = true;
+                self.pick(c, cx);
+                // A datetime picker, which a pick leaves open for the time, closes too.
+                if self.with_time {
+                    cx.emit(PickerClosed);
+                }
+            }
+            "escape" => {
+                self.by_key = true;
+                cx.emit(PickerClosed)
+            }
             _ => return false,
         }
         true

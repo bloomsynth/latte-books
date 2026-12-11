@@ -38,7 +38,7 @@ use latte_core::reports::{
 use latte_db::{DocValue, GetAllOptions};
 
 use crate::Navigate;
-use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker};
+use crate::date_picker::{DatePicked, DatePicker, PickerClosed, anchored_picker, opens_picker};
 use crate::link::{LinkInput, LinkOption, LinkPicked};
 use crate::session::Shared;
 use crate::widgets::{error_message, key_hint, page_header};
@@ -168,6 +168,34 @@ impl ReportPage {
                     this.update(cx, |this, cx| this.open_print_view(cx));
                     cx.stop_propagation();
                 }
+            }));
+        // In a date filter: Alt+↓ opens or closes its calendar, and while it is open the
+        // calendar takes its keys (`DatePicker::key`) before the input does.
+        let entity = cx.entity().downgrade();
+        page._subscriptions
+            .push(cx.intercept_keystrokes(move |event, window, cx| {
+                let Some(this) = entity.upgrade() else {
+                    return;
+                };
+                this.update(cx, |this, cx| {
+                    let Some(name) = this.focused_date(window, cx) else {
+                        return;
+                    };
+                    let k = &event.keystroke;
+                    let taken = if opens_picker(k) {
+                        this.toggle_picker(&name, window, cx);
+                        true
+                    } else if let Some((_, picker, _)) =
+                        this.picker.as_ref().filter(|(n, ..)| *n == name)
+                    {
+                        picker.clone().update(cx, |picker, cx| picker.key(k, cx))
+                    } else {
+                        false
+                    };
+                    if taken {
+                        cx.stop_propagation();
+                    }
+                });
             }));
         // The first run sets the default filters, which the controls then show.
         page.run(window, cx);
@@ -473,8 +501,10 @@ impl ReportPage {
                     return;
                 }
                 this.picker = None;
-                // Done with the date, unless the click went on to another control.
+                // Done with the date, unless the click went on to another control, or it
+                // was closed from the keyboard, which stays in the field.
                 if let Some(FilterControl::Input(state)) = this.controls.get(&closed_name)
+                    && !sender.read(cx).closed_by_key()
                     && state.focus_handle(cx).is_focused(window)
                 {
                     window.blur(cx);
@@ -892,6 +922,18 @@ impl ReportPage {
         self.rows_scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
         true
+    }
+
+    /// The date filter the keyboard is in.
+    fn focused_date(&self, window: &Window, cx: &App) -> Option<String> {
+        self.filters
+            .iter()
+            .filter(|f| matches!(f.kind, FilterKind::Date))
+            .find(|f| {
+                matches!(self.controls.get(&f.fieldname),
+                    Some(FilterControl::Input(state)) if state.focus_handle(cx).is_focused(window))
+            })
+            .map(|f| f.fieldname.clone())
     }
 
     /// Ctrl+F: the first filter is focused; F2 (`dates`): the first date, the period's start.
