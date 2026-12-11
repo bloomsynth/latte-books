@@ -14,6 +14,8 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::widgets::check_box;
+
 use latte_core::migrate::books::{Amount, SourceBooks};
 use latte_core::migrate::plan::{self, Level, Options, Places, Plan};
 use latte_core::migrate::reconcile::{self, Report};
@@ -31,6 +33,8 @@ pub struct AppImport {
     files: Vec<String>,
     cutover_input: Entity<InputState>,
     cutover: Option<Date>,
+    /// Whether the vouchers from the start date on come across too.
+    history: bool,
     /// Groups the user moved, and where to.
     places: Places,
     plan: Option<Plan>,
@@ -91,6 +95,7 @@ impl AppImport {
             files: Vec::new(),
             cutover_input,
             cutover: Some(cutover),
+            history: true,
             places: Places::default(),
             plan: None,
             place_inputs: Vec::new(),
@@ -191,7 +196,7 @@ impl AppImport {
                 let options = Options {
                     cutover,
                     places: self.places.clone(),
-                    history: false,
+                    history: self.history,
                 };
                 Some(plan::plan(&self.session.borrow().fyo, books, &options))
             }
@@ -287,14 +292,24 @@ impl AppImport {
         .detach();
     }
 
-    /// The Trial Balance on the opening date, with the company opened again so the
+    /// The day the report checks balances on: the last voucher's, when they were brought,
+    /// else the opening date.
+    fn checked_on(&self) -> Option<Date> {
+        let plan = self.plan.as_ref()?;
+        plan.history.until.or(plan.opening_date)
+    }
+
+    /// The Trial Balance up to the day checked, with the company opened again so the
     /// sidebar shows what the import turned on (inventory).
     fn open_trial_balance(&mut self, cx: &mut Context<Self>) {
-        let Some(date) = self.plan.as_ref().and_then(|p| p.opening_date) else {
+        let (Some(opening), Some(date)) = (
+            self.plan.as_ref().and_then(|p| p.opening_date),
+            self.checked_on(),
+        ) else {
             return;
         };
-        let from = year_start_today(&self.session).min(date);
-        let from = latte_core::migrate::balances::financial_year_start(date, from);
+        let from = year_start_today(&self.session).min(opening);
+        let from = latte_core::migrate::balances::financial_year_start(opening, from);
         cx.emit(Navigate(Nav::Reopen(Route::FilteredReport {
             name: "trial-balance".into(),
             filters: vec![
@@ -456,7 +471,7 @@ impl AppImport {
         out
     }
 
-    fn render_cutover(&self) -> Div {
+    fn render_cutover(&self, cx: &mut Context<Self>) -> Div {
         let mut out = section()
             .child(heading(format!("3. {}", t("The day your books start in Latte Books"))))
             .child(div().w(px(160.)).child(small_input(&self.cutover_input)))
@@ -475,6 +490,32 @@ impl AppImport {
                 t("The last voucher in the files is dated"),
                 t("Export the Day Book again if vouchers after it are missing.")
             )));
+        }
+        let later = self.books.as_ref().map_or(0, |b| {
+            b.vouchers
+                .iter()
+                .filter(|v| self.cutover.is_some_and(|c| v.date.is_some_and(|d| d >= c)))
+                .count()
+        });
+        if later > 0 {
+            let history = self.history;
+            out = out.child(
+                div()
+                    .id("bring-vouchers")
+                    .h_flex()
+                    .gap_2()
+                    .cursor_pointer()
+                    .text_13()
+                    .child(check_box(history))
+                    .child(format!(
+                        "{} ({later})",
+                        t("Also bring each voucher from this day on, as an invoice, payment or journal entry")
+                    ))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.history = !history;
+                        this.replan(window, cx);
+                    })),
+            );
         }
         out
     }
@@ -537,12 +578,7 @@ impl AppImport {
         let differing = report.accounts.iter().filter(|l| !l.matches()).count()
             + report.parties.iter().filter(|l| !l.matches()).count()
             + report.stock.iter().filter(|l| !l.matches()).count();
-        let date = self
-            .plan
-            .as_ref()
-            .and_then(|p| p.opening_date)
-            .map(|d| d.to_string())
-            .unwrap_or_default();
+        let date = self.checked_on().map(|d| d.to_string()).unwrap_or_default();
         let summary = if matches {
             format!("{} {date}.", t("Every balance matches the source on"))
         } else {
@@ -651,7 +687,18 @@ impl AppImport {
             out = out.child(parties);
         }
         if !report.stock.is_empty() {
-            let mut stock = div().v_flex().child(header("Item"));
+            let mut stock = div().v_flex();
+            if let Some(plan) = &self.plan
+                && plan.history.until.is_some()
+                && let Some(opening) = plan.opening_date
+            {
+                stock = stock.child(quiet(format!(
+                    "{} {opening}. {}",
+                    t("Stock as it stood on"),
+                    t("The vouchers' goods don't move stock in Latte Books yet.")
+                )));
+            }
+            stock = stock.child(header("Item"));
             for line in &report.stock {
                 stock = stock.child(row(
                     vec![
@@ -718,7 +765,7 @@ impl Render for AppImport {
             body = body
                 .child(self.render_export())
                 .child(self.render_files(cx))
-                .child(self.render_cutover());
+                .child(self.render_cutover(cx));
         }
         if let Some(plan) = &self.plan
             && self.report.is_none()
