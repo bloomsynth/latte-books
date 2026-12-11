@@ -231,12 +231,16 @@ can switch without losing anything:
   [docs/DEVIATIONS.md](docs/DEVIATIONS.md).
 - **Not carried over:** ERPNext sync.
 
-It is also much faster and lighter. On the same Windows PC, opening the same company
-file, against Frappe Books v0.36.0:
+**And it opens nine times faster, in an eighth of the memory.** Both apps on the same
+Windows PC, opening the same company file, with Frappe Books at v0.36.0:
 
 <p align="center">
-  <img src="docs/images/benchmarks.svg" alt="Opening a company until the window is ready: Latte Books 0.8 seconds, Frappe Books 7.1 seconds. Memory with a company open: Latte Books 18 MB, Frappe Books 150 MB. Windows installer: Latte Books 25 MB, Frappe Books 76 MB." width="760">
+  <img src="docs/images/benchmarks.svg" alt="Opening a company until the window is ready, played back in real time: Latte Books is ready in 0.8 seconds, Frappe Books in 7.1 seconds, 9 times faster. Memory with a company open: Latte Books 18 MB, Frappe Books 150 MB, 8 times less. Windows installer: Latte Books 25 MB, Frappe Books 76 MB, 3 times smaller." width="100%">
 </p>
+
+<details>
+<summary><strong>Every measurement</strong></summary>
+<br>
 
 | | Latte Books | Frappe Books | |
 |---|---|---|---|
@@ -247,6 +251,8 @@ file, against Frappe Books v0.36.0:
 | Processes | **1** | 5 | |
 | Windows installer | **25 MB** | 76 MB | 3× smaller |
 | Installed on disk | **87 MB** | 249 MB | 2.9× smaller |
+
+</details>
 
 How each number was measured, and how to run the tests yourself, is in
 [docs/BENCHMARKS.md](docs/BENCHMARKS.md).

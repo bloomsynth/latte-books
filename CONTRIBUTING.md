@@ -120,6 +120,11 @@ Make `themes.png` from the dashboard in each of the four themes with
 `python docs/images/themes.py default.png retro.png geek.png ledger.png`, then frame them
 all with `python docs/images/frame.py` (both need Pillow).
 
+The README's speed comparison, `benchmarks.svg`, is drawn by
+`python docs/images/benchmarks.py` (needs `pip install fonttools brotli`). Its numbers
+come from [docs/BENCHMARKS.md](docs/BENCHMARKS.md): when they change there, change them
+at the top of the script and run it again.
+
 ### Project layout
 
 | Path | What it holds |
