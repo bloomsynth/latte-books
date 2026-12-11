@@ -433,7 +433,7 @@ request each:
 2. **Voucher history:** each sales and purchase invoice, payment, receipt, journal, contra
    and note from the start date on, posted as Tally posted it. *Done 2026-12-11.*
 3. **Live connection:** read a running TallyPrime over its local port instead of exported
-   files.
+   files. *Done 2026-12-11, tested against a stand-in server; not yet against TallyPrime.*
 4. **Inventory history:** delivery and receipt notes, stock journals, batches and godown
    transfers.
 

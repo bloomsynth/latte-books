@@ -19,7 +19,7 @@ use crate::widgets::check_box;
 use latte_core::migrate::books::{Amount, SourceBooks};
 use latte_core::migrate::plan::{self, Level, Options, Places, Plan};
 use latte_core::migrate::reconcile::{self, Report};
-use latte_core::migrate::{Source, apply};
+use latte_core::migrate::{Source, apply, live};
 use latte_core::views::sidebar::Route;
 
 use crate::i18n::t;
@@ -33,6 +33,12 @@ pub struct AppImport {
     files: Vec<String>,
     cutover_input: Entity<InputState>,
     cutover: Option<Date>,
+    /// The address of the app running on this computer, to read the books from it.
+    live_input: Entity<InputState>,
+    /// The companies open in it, once connected.
+    live_companies: Vec<live::Company>,
+    /// Waiting for it to answer.
+    live_busy: bool,
     /// Whether the vouchers from the start date on come across too.
     history: bool,
     /// Groups the user moved, and where to.
@@ -78,6 +84,11 @@ impl AppImport {
             state.set_value(cutover.to_string(), window, cx);
             state
         });
+        let live_input = cx.new(|cx| {
+            let mut state = InputState::new(window, cx).placeholder("localhost:9000");
+            state.set_value("localhost:9000", window, cx);
+            state
+        });
         let subscriptions = vec![cx.subscribe_in(
             &cutover_input,
             window,
@@ -95,6 +106,9 @@ impl AppImport {
             files: Vec::new(),
             cutover_input,
             cutover: Some(cutover),
+            live_input,
+            live_companies: Vec::new(),
+            live_busy: false,
             history: true,
             places: Places::default(),
             plan: None,
@@ -166,6 +180,115 @@ impl AppImport {
         }
         self.report = None;
         self.replan(window, cx);
+    }
+
+    /// Asks the app running here which companies are open in it.
+    fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.live_busy {
+            return;
+        }
+        let address = live::address(&self.live_input.read(cx).value());
+        self.live_busy = true;
+        self.error = None;
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let request = address.clone();
+            let answer = cx
+                .background_executor()
+                .spawn(async move { post(&request, live::companies_request()) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.live_busy = false;
+                match answer {
+                    Ok(answer) => {
+                        this.live_companies = live::companies(&answer);
+                        if this.live_companies.is_empty() {
+                            this.error = Some(t(
+                                "Tally answered, but no company is open in it. Open the company there, then connect again.",
+                            ));
+                        }
+                    }
+                    Err(e) => {
+                        this.error = Some(format!(
+                            "{} {address} ({e}). {}",
+                            t("Couldn't reach Tally at"),
+                            t("Is TallyPrime open? In TallyPrime, press F1 (Help) > Settings > Connectivity > Client/Server configuration, set it to act as Both with ODBC on, check the port, then connect again.")
+                        ))
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Reads a company's masters and vouchers from the app running here, in place of
+    /// the files.
+    fn read_company(
+        &mut self,
+        company: live::Company,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.live_busy {
+            return;
+        }
+        let address = live::address(&self.live_input.read(cx).value());
+        let to = latte_core::setup::today();
+        let from = company
+            .books_from
+            .unwrap_or_else(|| Date::constant(1990, 4, 1))
+            .min(to);
+        self.live_busy = true;
+        self.error = None;
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let name = company.name.clone();
+            let answers = cx
+                .background_executor()
+                .spawn(async move {
+                    let masters = post(&address, live::masters_request(&name))?;
+                    let day_book = post(&address, live::day_book_request(&name, from, to))?;
+                    Ok::<_, String>((masters, day_book))
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.live_busy = false;
+                let (masters, day_book) = match answers {
+                    Ok(answers) => answers,
+                    Err(e) => {
+                        this.error = Some(format!("{} {e}", t("Tally stopped answering:")));
+                        cx.notify();
+                        return;
+                    }
+                };
+                if let Some(e) = live::error(&masters).or_else(|| live::error(&day_book)) {
+                    this.error = Some(format!("{} {e}", t("Tally said:")));
+                    cx.notify();
+                    return;
+                }
+                this.books = None;
+                this.files.clear();
+                this.load_files(
+                    vec![
+                        (format!("{} ({})", company.name, t("masters")), Ok(masters)),
+                        (
+                            format!("{} ({})", company.name, t("vouchers")),
+                            Ok(day_book),
+                        ),
+                    ],
+                    window,
+                    cx,
+                );
+                if let Some(books) = &mut this.books {
+                    books.company = Some(company.name.clone());
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn clear_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -442,6 +565,9 @@ impl AppImport {
                 )
             });
         out = out.child(buttons);
+        if self.source.live && self.report.is_none() {
+            out = out.child(self.render_live(cx));
+        }
         if let Some(books) = &self.books {
             out = out.child(quiet(self.files.join(", ")));
             let last = books.vouchers.iter().filter_map(|v| v.date).max();
@@ -467,6 +593,51 @@ impl AppImport {
                     "No Day Book yet: without it, balances are those the books began with.",
                 )));
             }
+        }
+        out
+    }
+
+    /// Reading the books from the app while it runs, in place of the files.
+    fn render_live(&self, cx: &mut Context<Self>) -> Div {
+        let mut out = div()
+            .v_flex()
+            .gap_2()
+            .pt_2()
+            .child(div().text_13().child(t(
+                "Or read them from Tally running on this computer or your network, with no export:",
+            )))
+            .child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .child(div().w(px(200.)).child(small_input(&self.live_input)))
+                    .child(
+                        Button::new("connect")
+                            .focusable()
+                            .label(if self.live_busy {
+                                t("Waiting for Tally…")
+                            } else {
+                                t("Connect")
+                            })
+                            .disabled(self.live_busy || self.importing)
+                            .on_click(cx.listener(|this, _, window, cx| this.connect(window, cx))),
+                    ),
+            );
+        if !self.live_companies.is_empty() {
+            let mut companies = div().h_flex().flex_wrap().gap_2();
+            for (i, company) in self.live_companies.iter().enumerate() {
+                let chosen = company.clone();
+                companies = companies.child(
+                    Button::new(("live-company", i))
+                        .focusable()
+                        .label(format!("{} {}", t("Read"), company.name))
+                        .disabled(self.live_busy || self.importing)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.read_company(chosen.clone(), window, cx)
+                        })),
+                );
+            }
+            out = out.child(companies);
         }
         out
     }
@@ -796,5 +967,90 @@ impl Render for AppImport {
 impl Focusable for AppImport {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
+    }
+}
+
+/// Sends a request to the app running here and returns its answer.
+fn post(address: &str, body: String) -> Result<Vec<u8>, String> {
+    let response = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(600))
+        .build()
+        .map_err(|e| e.to_string())?
+        .post(address)
+        .header("content-type", "text/xml; charset=utf-8")
+        .body(body)
+        .send()
+        .map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(response.status().to_string());
+    }
+    response
+        .bytes()
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::post;
+    use std::io::{Read as _, Write as _};
+
+    #[test]
+    fn posts_a_request_and_reads_the_answer() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 4096];
+            // Read until the whole body has come.
+            loop {
+                let n = stream.read(&mut buffer).unwrap();
+                request.extend_from_slice(&buffer[..n]);
+                let text = String::from_utf8_lossy(&request);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length: usize = text
+                        .lines()
+                        .find_map(|l| {
+                            l.to_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse().unwrap())
+                        })
+                        .unwrap_or(0);
+                    if request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                if n == 0 {
+                    break;
+                }
+            }
+            let body = "<ENVELOPE><COMPANY NAME=\"Kaveri\"/></ENVELOPE>";
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            String::from_utf8_lossy(&request).into_owned()
+        });
+        let answer = post(&address, "<ENVELOPE/>".into()).unwrap();
+        let request = server.join().unwrap();
+        assert!(request.starts_with("POST "));
+        assert!(request.ends_with("<ENVELOPE/>"));
+        let companies = latte_core::migrate::live::companies(&answer);
+        assert_eq!(companies.len(), 1);
+        assert_eq!(companies[0].name, "Kaveri");
+    }
+
+    #[test]
+    fn says_when_nothing_answers() {
+        // A port nothing listens on.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        assert!(post(&address, String::new()).is_err());
     }
 }

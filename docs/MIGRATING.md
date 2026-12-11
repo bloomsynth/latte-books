@@ -64,6 +64,24 @@ receipt notes, stock journals, cost centres, batches, order vouchers and payroll
    group's place if it should sit elsewhere.
 5. Press **Import**. Everything is written at once, or nothing is if anything fails.
 
+### Without exporting
+
+Tally can answer other programs while it runs, so Latte Books can read the company
+straight from it:
+
+1. In TallyPrime, press **F1 (Help) > Settings > Connectivity > Client/Server
+   configuration**, set **TallyPrime acts as** to **Both**, Enable ODBC to **Yes**, and
+   note the port (9000 unless changed). Restart TallyPrime if it asks, then open the
+   company.
+2. In Latte Books, under **Select the files**, leave the address as `localhost:9000` (or
+   type that port, or the address of the computer Tally runs on, such as
+   `192.168.1.5:9000`) and press
+   **Connect**.
+3. Press **Read** beside the company. Latte Books asks Tally for the masters and every
+   voucher from the day its books begin to today, the same as the two export files.
+
+Then carry on from step 3 above.
+
 ### Checking it
 
 After the import, a table shows every account, party and item with its balance in the

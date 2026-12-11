@@ -10,6 +10,7 @@ pub mod balances;
 pub mod books;
 pub mod chart;
 pub mod history;
+pub mod live;
 pub mod plan;
 pub mod reconcile;
 pub mod xml;
@@ -25,6 +26,8 @@ pub struct Source {
     pub description: &'static str,
     /// The files to export from it, and how.
     pub files: &'static [ExportFile],
+    /// Whether its books can be read from it while it runs ([`live`]).
+    pub live: bool,
 }
 
 /// A file the user exports from the other app.
@@ -65,6 +68,7 @@ pub const DESKTOP_XML: Source = Source {
             default_name: "DayBook.xml",
         },
     ],
+    live: true,
 };
 
 /// The apps the Import Wizard can import from, besides spreadsheets.
