@@ -40,7 +40,7 @@ needs:
 | `settings_tabs` | Tabs of Settings and the sections under them | GST |
 | `print_templates` | Templates offered beside the file's | Self Invoice |
 | `print_values` | Values a template reads under `doc` | `reverseCharge` |
-| `import_tax` | How tax ledgers, registrations and rates from another app map to the country's | GST heads, GSTIN, GST templates |
+| `import_tax` | How tax ledgers, registrations and rates from another app map to the country's, and which tax is charged between states | GST heads, GSTIN, GST templates, IGST |
 
 ## Add a country
 

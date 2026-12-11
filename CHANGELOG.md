@@ -22,7 +22,10 @@ The 0.1.0-beta.4 section is the example to follow.
 - **Import from Tally:** bring a company from TallyPrime or Tally.ERP 9 with its XML
   export: groups, ledgers, customers and suppliers with GSTIN, items with HSN and GST,
   units and godowns, and the opening balances, open bills and stock on the day your
-  books start. A table then checks every balance against Tally's. See docs/MIGRATING.md.
+  books start. The vouchers entered since come across too, as invoices (with GST
+  templates when the taxes come out the same), payments that settle the bills they name,
+  and journal entries. A table then checks every balance against Tally's. See
+  docs/MIGRATING.md.
 - **Import Wizard** first asks where the data is: a spreadsheet (CSV) or Tally.
 
 ### Improvements
