@@ -278,7 +278,30 @@ jobs:
 
       # Lets anyone check an installer was built here from this commit:
       # gh attestation verify <file> --repo bloomsynth/latte-books
-      - uses: actions/attest-build-provenance@v4
+      # The public transparency log it writes to sometimes answers 5xx for a while, so it is
+      # tried three times, a few minutes apart. A release is never made without them: if the
+      # last try fails, the run fails before tagging, and can be run again later.
+      - id: attest
+        uses: actions/attest-build-provenance@v4
+        continue-on-error: true
+        with:
+          subject-path: dist/*
+
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 120
+
+      - id: attest-again
+        if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@v4
+        continue-on-error: true
+        with:
+          subject-path: dist/*
+
+      - if: steps.attest-again.outcome == 'failure'
+        run: sleep 300
+
+      - if: steps.attest-again.outcome == 'failure'
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
 
