@@ -17,11 +17,32 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.14] - 2026-12-12
+
+Reports now work in whole calendar months up to today, Esc cancels a new company, and
+setting one up no longer needs your name and email.
+
 ### Improvements
 
+- **Reports in calendar months:** Profit And Loss and the Balance Sheet show whole months
+  (and quarters, half years and years of your fiscal year), with only the latest ending
+  on the To Date, which now defaults to today. Profit And Loss columns are named by their
+  months, such as "Dec 2026 (to Dec 12)". The General Ledger, Stock Ledger and Stock
+  Balance open on the twelve months to today, and the dashboard's This Year and This
+  Quarter start on the first of a month.
+- **Esc on the New Company screen:** it cancels, as Cancel does, asking "Discard
+  changes?" first once you've filled anything in.
 - **Name and email optional:** Set up your organization no longer asks for your name and
   email before it creates the company. You can add them later in Settings → General, and
   the email your invoices show in Settings → Print.
+- **Report filters fit the window:** they wrap onto more rows instead of cutting off long
+  options like "Total for the Whole Period".
+- **Full item names:** a long item name cut off in an invoice's Items table shows in full
+  when you hover it, under the field while you're in it, and in the list when it opens.
+
+### Fixes
+
+- **Change DB:** Esc returns to the company you left again after you cancel New Company.
 
 ## [0.1.0-beta.13] - 2026-12-11
 
