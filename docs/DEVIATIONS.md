@@ -82,6 +82,8 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | "Consolidate Columns" option | Named "Consolidate Columns" | "Total for the Whole Period" in Profit And Loss, "Only the End Date" in the Balance Sheet | Clearer; does the same |
 | Balance Sheet columns | The entries inside each period | The balance at the end of each period | Books bug |
 | Balance Sheet profit | Left out, so the sides differ | A row for the profit not yet closed, and a total that equals the assets | Books bug |
+| Until Date periods | Counted back from the To Date, which defaults to tomorrow; columns labelled by their last day | Whole calendar months, and fiscal quarters, half years and years; the latest ends on the To Date, which defaults to today; Profit And Loss columns named by their months ("Dec 2026 (to Dec 12)") | Books bug |
+| General Ledger, Stock Ledger and Stock Balance default dates | A year ago to tomorrow | The twelve calendar months to today | Books bug |
 | Until Date reports' first day | Read from a day before the first period, then left out | Read from the first period's start | Books bug |
 | Trial Balance closing | The entries after the To Date | The opening plus the period | Books bug |
 | Trial Balance period | Ends before the To Date; the default To Date is the day before the year ends | Includes the To Date; the default is the whole fiscal year | Books bug |
@@ -124,6 +126,7 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | Import Wizard rows added | "1 rows added.", "2 row added." | "1 row added.", "2 rows added." | Books bug (it tests for 2 rows) |
 | Import Wizard sources | Opens on the CSV import | Opens on a choice of where the data is: a spreadsheet (CSV), which is Books' import, or Tally, which brings a whole company with its opening balances (docs/MIGRATING.md) | People switch from other apps more than from spreadsheets |
 | Dashboard period start | The time of day it is now, so the first day's earlier entries are left out | The start of the first day | Books bug |
+| Dashboard This Year and This Quarter | 12 or 3 months back from tomorrow | From the 1st of the month 11 or 2 months back, to today | Books bug |
 | POS shift closing | Posts the difference between Cash and the write-off account, wrong way round, and leaves it on the counter | Counter cleared to Cash; the difference between the counter and the write-off account | Books bug |
 | POS stock check | Stops at the first untracked item | Checks every tracked item | Books bug |
 | POS discounts shown | Only percents above 1 | Any percent above 0 | Books bug |
