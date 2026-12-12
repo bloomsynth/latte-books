@@ -6,6 +6,10 @@
 // Deviation: a period starts at the start of its first day. Books starts it at the time
 // of day it is now, so the first day's entries are left out of the cash flow, the
 // expenses and the invoices (but not the profit and loss, which compares dates only).
+// Deviation: periods start on the first of a month. Books counts back from tomorrow, so
+// on 12 December "This Year" ran from 13 December last year, and the days before the
+// first whole month were counted in the totals but in none of the chart's months.
+// Deviation: a period ends today. Books' queries take in tomorrow too.
 
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -51,45 +55,35 @@ impl Period {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PeriodDates {
     pub from: Date,
-    /// Tomorrow, as in Books.
+    /// The day after the period: tomorrow.
     pub to: Date,
     pub months: Vec<String>,
 }
 
 pub fn dates_and_months(period: Period, today: Date) -> PeriodDates {
     let to = today.tomorrow().unwrap_or(today);
+    let this_month = today.first_of_month();
     let from = match period {
-        Period::ThisYear => to.checked_sub(12.months()),
+        Period::ThisYear => this_month.checked_sub(11.months()),
         Period::Ytd => Ok(today.first_of_year()),
-        Period::ThisQuarter => to.checked_sub(3.months()),
-        Period::ThisMonth => Ok(to.first_of_month()),
+        Period::ThisQuarter => this_month.checked_sub(2.months()),
+        Period::ThisMonth => Ok(this_month),
     }
-    .unwrap_or(to);
+    .unwrap_or(this_month);
 
-    // Each month back from `to`, while it isn't before `from`; YTD also takes the one
-    // that is. The earliest is then dropped.
-    let mut list = vec![to];
-    loop {
-        let Ok(next) = list[0].checked_sub(1.month()) else {
-            break;
-        };
-        if next < from {
-            if period == Period::Ytd {
-                list.insert(0, next);
-            }
-            break;
+    // Each month from `from` to this one; This Month has none.
+    let mut months = Vec::new();
+    if period.has_months() {
+        let mut month = from;
+        while month <= today {
+            months.push(month.strftime("%Y-%m").to_string());
+            let Ok(next) = month.checked_add(1.month()) else {
+                break;
+            };
+            month = next;
         }
-        list.insert(0, next);
     }
-    list.remove(0);
-    PeriodDates {
-        from,
-        to,
-        months: list
-            .iter()
-            .map(|date| date.strftime("%Y-%m").to_string())
-            .collect(),
-    }
+    PeriodDates { from, to, months }
 }
 
 fn iso(date: Date) -> String {
@@ -113,7 +107,7 @@ pub fn cashflow(fyo: &Fyo, dates: &PeriodDates) -> Result<Vec<CashflowMonth>, Er
          where `reverted` = 0
            and `account` in (select `name` from `Account`
                              where `accountType` in ('Cash', 'Bank') and `isGroup` = 0)
-           and `date` between ?1 and ?2
+           and `date` >= ?1 and `date` < ?2
          group by 1",
     )?;
     let rows: Vec<(String, f64, f64)> = statement
@@ -173,7 +167,7 @@ pub fn unpaid(fyo: &Fyo, schema_name: &str, dates: &PeriodDates) -> Result<Unpai
     let mut statement = conn.prepare(&format!(
         "select cast(`baseGrandTotal` as real), cast(`outstandingAmount` as real)
          from `{schema_name}`
-         where `submitted` = 1 and `cancelled` = 0 and `date` between ?1 and ?2"
+         where `submitted` = 1 and `cancelled` = 0 and `date` >= ?1 and `date` < ?2"
     ))?;
     let rows: Vec<(f64, f64)> = statement
         .query_map(params![iso(dates.from), iso(dates.to)], |row| {
@@ -206,7 +200,7 @@ fn balances(fyo: &Fyo, root_type: &str, dates: &PeriodDates) -> Result<Vec<(Stri
     let mut statement = conn.prepare(&format!(
         "select strftime('%Y-%m', `date`), sum({sign})
          from `AccountingLedgerEntry`
-         where `reverted` = 0 and `date` between date(?1) and date(?2)
+         where `reverted` = 0 and date(`date`) >= date(?1) and date(`date`) < date(?2)
            and `account` in (select `name` from `Account` where `rootType` = ?3)
          group by 1"
     ))?;
@@ -257,7 +251,7 @@ pub fn top_expenses(fyo: &Fyo, dates: &PeriodDates) -> Result<Vec<(String, f64)>
          from `AccountingLedgerEntry`
          where `reverted` = 0
            and `account` in (select `name` from `Account` where `rootType` = 'Expense')
-           and `date` between ?1 and ?2
+           and `date` >= ?1 and `date` < ?2
          group by `account`
          order by `total` desc
          limit 5",
@@ -283,12 +277,12 @@ mod tests {
     use crate::tests::{map, text};
 
     #[test]
-    fn periods_count_back_in_months_as_books_does() {
+    fn periods_are_whole_months_to_today() {
         let today = date(2026, 10, 23);
         let year = dates_and_months(Period::ThisYear, today);
         assert_eq!(
             (year.from, year.to),
-            (date(2025, 10, 24), date(2026, 10, 24))
+            (date(2025, 11, 1), date(2026, 10, 24))
         );
         assert_eq!(year.months.len(), 12);
         assert_eq!(year.months[0], "2025-11");
