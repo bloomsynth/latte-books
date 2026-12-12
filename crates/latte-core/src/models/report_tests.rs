@@ -169,7 +169,7 @@ fn profit_and_loss_shows_income_expenses_and_the_profit() {
         .iter()
         .map(|c| c.label.clone())
         .collect();
-    assert_eq!(labels, ["Account", "Apr 30, 2025", "Mar 31, 2025"]);
+    assert_eq!(labels, ["Account", "Apr 2025", "Mar 2025"]);
     assert_eq!(
         rows,
         vec![
@@ -184,22 +184,108 @@ fn profit_and_loss_shows_income_expenses_and_the_profit() {
     );
 }
 
+/// The column labels of a report after it has run.
+fn labels(report: &dyn Report, fyo: &Fyo, formatter: &Formatter) -> Vec<String> {
+    report
+        .columns(fyo, formatter)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.label)
+        .collect()
+}
+
 #[test]
-fn profit_and_loss_reads_only_the_entries_of_its_periods() {
+fn profit_and_loss_months_start_on_the_first() {
     let fyo = ledger();
     let formatter = Formatter::new(&fyo).unwrap();
     let mut report = ProfitAndLoss::default();
-    // The month to May 1 starts on April 2, after the discounts of April 1.
-    report.set("toDate", FilterValue::Date(date(2025, 5, 1)));
+    // The month to April 12 starts on April 1, so it has the discounts of April 1.
+    report.set("toDate", FilterValue::Date(date(2025, 4, 12)));
     report.set("count", FilterValue::Int(1));
 
     let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert!(rows.contains(&line(&["Sales", "₹ 300.00"])));
+    assert!(rows.contains(&line(&["Discounts", "₹ 50.00"])));
     assert_eq!(
-        rows,
-        vec![
-            line(&["Sales", "₹ 300.00"]),
-            line(&["Total Income (Credit)", "₹ 300.00"]),
+        labels(&report, &fyo, &formatter),
+        ["Account", "Apr 2025 (to Apr 12)"]
+    );
+
+    // A To Date before the sale leaves it out.
+    report.set("toDate", FilterValue::Date(date(2025, 4, 9)));
+    let rows = values(&report.run_on(&fyo, &formatter, APRIL_10).unwrap());
+    assert!(!rows.iter().any(|r| r.first().is_some_and(|v| v == "Sales")));
+}
+
+#[test]
+fn until_date_periods_are_whole_months_quarters_and_years() {
+    let mut fyo = ledger();
+    let local = |d: Date| {
+        DocValue::Date(
+            d.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp(),
+        )
+    };
+    let fiscal_year = map([
+        ("fiscalYearStart", local(date(2026, 4, 1))),
+        ("fiscalYearEnd", local(date(2027, 3, 31))),
+    ]);
+    fyo.db.update("AccountingSettings", &fiscal_year).unwrap();
+    let formatter = Formatter::new(&fyo).unwrap();
+    let dec_12 = date(2026, 12, 12);
+    let mut report = ProfitAndLoss::default();
+    report.run_on(&fyo, &formatter, dec_12).unwrap();
+    // The To Date is today, not tomorrow.
+    assert_eq!(report.get("toDate"), FilterValue::Date(dec_12));
+    assert_eq!(
+        labels(&report, &fyo, &formatter),
+        ["Account", "Dec 2026 (to Dec 12)", "Nov 2026", "Oct 2026"]
+    );
+    assert_eq!(report.base.period(), Some((date(2026, 10, 1), dec_12)));
+
+    // Quarters, half years and years follow the fiscal year, which starts in April.
+    report.set("periodicity", FilterValue::Text("Quarterly".into()));
+    report.set("count", FilterValue::Int(2));
+    report.run_on(&fyo, &formatter, dec_12).unwrap();
+    assert_eq!(
+        labels(&report, &fyo, &formatter),
+        ["Account", "Oct–Dec 2026 (to Dec 12)", "Jul–Sep 2026"]
+    );
+    report.set("periodicity", FilterValue::Text("Half Yearly".into()));
+    report.run_on(&fyo, &formatter, dec_12).unwrap();
+    assert_eq!(
+        labels(&report, &fyo, &formatter),
+        ["Account", "Oct 2026–Mar 2027 (to Dec 12)", "Apr–Sep 2026"]
+    );
+    report.set("periodicity", FilterValue::Text("Yearly".into()));
+    report.run_on(&fyo, &formatter, dec_12).unwrap();
+    assert_eq!(
+        labels(&report, &fyo, &formatter),
+        [
+            "Account",
+            "Apr 2026–Mar 2027 (to Dec 12)",
+            "Apr 2025–Mar 2026"
         ]
+    );
+    assert_eq!(report.base.period(), Some((date(2025, 4, 1), dec_12)));
+
+    // One column for the whole span.
+    report.set("periodicity", FilterValue::Text("Monthly".into()));
+    report.set("count", FilterValue::Int(3));
+    report.set("consolidateColumns", FilterValue::Bool(true));
+    report.run_on(&fyo, &formatter, dec_12).unwrap();
+    assert_eq!(
+        labels(&report, &fyo, &formatter),
+        ["Account", "Oct–Dec 2026 (to Dec 12)"]
+    );
+
+    // The Balance Sheet shows balances as at each month's end.
+    let mut balance = BalanceSheet::default();
+    balance.run_on(&fyo, &formatter, dec_12).unwrap();
+    assert_eq!(
+        labels(&balance, &fyo, &formatter),
+        ["Account", "Dec 12, 2026", "Nov 30, 2026", "Oct 31, 2026"]
     );
 }
 
@@ -219,7 +305,7 @@ fn an_empty_profit_and_loss_or_balance_sheet_says_which_days_it_covered() {
     );
     assert_eq!(
         report.empty_message(&fyo, &formatter).as_deref(),
-        Some("No income or expenses from Nov 14, 2025 to Dec 13, 2025.")
+        Some("No income or expenses from Dec 1, 2025 to Dec 13, 2025.")
     );
 
     let mut report = BalanceSheet::default();

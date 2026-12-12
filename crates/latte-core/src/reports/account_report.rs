@@ -15,6 +15,12 @@
 // - With Based On "Until Date", the entries read start where the first period starts.
 //   Books reads from a day earlier, and an account with entries only on that day shows
 //   as a row of zeros.
+// - Periods are whole calendar months, and quarters, half years and years of the fiscal
+//   year; only the latest one ends early, on the To Date. Books counts back from the To
+//   Date, so a To Date of 12 December gave 13 November to 12 December and so on.
+// - The default To Date is today. Books takes tomorrow.
+// - Profit And Loss columns are named by their months ("Nov 2026", "Oct–Dec 2026 (to
+//   Dec 12)"); Books labels them by their last day.
 
 use indexmap::IndexMap;
 use jiff::civil::Date;
@@ -32,6 +38,7 @@ use crate::reports::ledger_report::{LedgerEntry, grouped_map, raw_ledger_entries
 use crate::reports::{
     Align, Column, Filter, FilterKind, FilterValue, RawValue, ReportCell, ReportRow,
 };
+use latte_i18n::format::format_date;
 
 /// `ACC_NAME_WIDTH`.
 pub const ACC_NAME_WIDTH: f64 = 2.0;
@@ -122,12 +129,15 @@ fn months_of(periodicity: &str) -> i32 {
     }
 }
 
-/// `_fixMonthsJump`: if `ref_date` is the last day of its month, so is the result.
-fn fix_months_jump(ref_date: Date, date: Date) -> Date {
-    if ref_date.day() == ref_date.days_in_month() && date.day() != date.days_in_month() {
-        return date.last_of_month();
-    }
-    date
+/// The first day of the period of `months` months that `date` is in. Periods start on
+/// the first of a month, counted from the month the fiscal year starts in: with an April
+/// start, quarters begin in April, July, October and January.
+fn period_start(date: Date, months: i32, fiscal_start_month: i8) -> Date {
+    let into_year = (i32::from(date.month()) - i32::from(fiscal_start_month)).rem_euclid(12);
+    let back = into_year % months;
+    date.first_of_month()
+        .checked_sub(back.months())
+        .unwrap_or(date.first_of_month())
 }
 
 /// The fiscal year's start and end month and day, from the accounting settings
@@ -219,7 +229,7 @@ impl AccountReport {
     /// `setDefaultFilters`, then the date ranges.
     pub fn set_default_filters(&mut self, fyo: &Fyo, today: Date) {
         if self.based_on == "Until Date" && self.to_date.is_none() {
-            self.to_date = today.checked_add(1.day()).ok();
+            self.to_date = Some(today);
         }
         if self.based_on == "Fiscal Year" && self.to_year.is_none() {
             let (from, to) = current_fiscal_year(fyo, today);
@@ -233,9 +243,11 @@ impl AccountReport {
     pub fn from_and_to_dates(&self, fyo: &Fyo) -> (Date, Date) {
         if self.based_on == "Until Date" {
             let to_date = self.to_date.unwrap_or(Date::constant(2000, 1, 1));
-            let months = months_of(&self.periodicity) * self.count.max(1) as i32;
+            let months = months_of(&self.periodicity);
+            let earlier = months * (self.count.max(1) as i32 - 1);
+            let latest = period_start(to_date, months, fiscal_month_days(fyo).0.0);
+            let from = latest.checked_sub(earlier.months()).unwrap_or(latest);
             let to = to_date.checked_add(1.day()).unwrap_or(to_date);
-            let from = fix_months_jump(to, to.checked_sub(months.months()).unwrap_or(to));
             return (from, to);
         }
         let this_year = ZonedDateTime::now().date().year();
@@ -263,34 +275,29 @@ impl AccountReport {
         self.periods(fyo)
     }
 
-    /// A range per period, latest first, as if Consolidate Columns were off.
+    /// A range per period, latest first, as if Consolidate Columns were off. Periods
+    /// are whole calendar months, quarters, half years or years of the fiscal year; the
+    /// latest one ends on the To Date, so it can be part of one.
     fn periods(&self, fyo: &Fyo) -> Vec<DateRange> {
         let (from_date, to_date) = self.from_and_to_dates(fyo);
-
         let months = months_of(&self.periodicity);
-        let minus = |date: Date| {
-            fix_months_jump(to_date, date.checked_sub(months.months()).unwrap_or(date))
-        };
-        let mut ranges = vec![DateRange {
-            to_date,
-            from_date: minus(to_date),
-        }];
-
-        let mut count = self.count.max(1);
-        if self.based_on == "Fiscal Year" {
-            let mut span = i64::from(to_date.year() - from_date.year()) * 12
-                + i64::from(to_date.month() - from_date.month());
-            if to_date.day() > from_date.day() {
-                span += 1;
-            }
-            count = (span + i64::from(months) - 1) / i64::from(months);
-        }
-        for _ in 1..count {
-            let last = *ranges.last().expect("one range");
+        let last_day = to_date.checked_sub(1.day()).unwrap_or(to_date);
+        let mut start = period_start(last_day, months, fiscal_month_days(fyo).0.0);
+        let mut end = to_date;
+        let mut ranges = Vec::new();
+        loop {
             ranges.push(DateRange {
-                to_date: last.from_date,
-                from_date: minus(last.from_date),
+                from_date: start.max(from_date),
+                to_date: end,
             });
+            if start <= from_date {
+                break;
+            }
+            end = start;
+            match start.checked_sub(months.months()) {
+                Ok(earlier) => start = earlier,
+                Err(_) => break,
+            }
         }
         ranges
     }
@@ -423,8 +430,10 @@ impl AccountReport {
         }
     }
 
-    /// `getColumns`: the account, then a column per period, latest first, labelled by its
-    /// last day.
+    /// `getColumns`: the account, then a column per period, latest first. A Balance
+    /// Sheet column is labelled by its last day, as balances are as at that day. A
+    /// Profit And Loss column is labelled by its months, "Nov 2026" or "Jul–Sep 2026",
+    /// with "(to Dec 12)" when it ends before the period does.
     pub fn columns(&self, formatter: &Formatter) -> Vec<Column> {
         let mut columns = vec![Column::new(
             "Account",
@@ -434,14 +443,45 @@ impl AccountReport {
         )];
         for range in &self.date_ranges {
             let last_day = range.to_date.checked_sub(1.day()).unwrap_or(range.to_date);
-            columns.push(Column::new(
-                formatter.date(last_day),
-                "toDate",
-                Align::Right,
-                ACC_BAL_WIDTH,
-            ));
+            let label = if self.cumulative {
+                formatter.date(last_day)
+            } else {
+                self.period_label(*range)
+            };
+            columns.push(Column::new(label, "toDate", Align::Right, ACC_BAL_WIDTH));
         }
         columns
+    }
+
+    /// The months a Profit And Loss column covers.
+    fn period_label(&self, range: DateRange) -> String {
+        let month_year = |date: Date| format_date(date, "MMM yyyy");
+        let last_day = range.to_date.checked_sub(1.day()).unwrap_or(range.to_date);
+        let first = range.from_date;
+        // Where the column's last period would end if it ran its full length.
+        let period_end = if self.consolidate_columns {
+            last_day.first_of_month().checked_add(1.month())
+        } else {
+            let months = months_of(&self.periodicity);
+            first.first_of_month().checked_add(months.months())
+        }
+        .unwrap_or(range.to_date);
+        let last_month = period_end.checked_sub(1.day()).unwrap_or(last_day);
+        let mut label = if first.year() == last_month.year() && first.month() == last_month.month()
+        {
+            month_year(first)
+        } else if first.year() == last_month.year() {
+            format!("{}–{}", format_date(first, "MMM"), month_year(last_month))
+        } else {
+            format!("{}–{}", month_year(first), month_year(last_month))
+        };
+        if first.day() != 1 {
+            label = format!("{} (from {})", label, format_date(first, "MMM d"));
+        }
+        if range.to_date < period_end {
+            label = format!("{} (to {})", label, format_date(last_day, "MMM d"));
+        }
+        label
     }
 
     /// `_getRangeMapKey`: the position of the range `entry` falls in.
