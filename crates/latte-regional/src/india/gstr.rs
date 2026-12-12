@@ -225,7 +225,8 @@ impl Gstr {
 
     /// `setDefaultFilters`, for a return period: the latest period that has ended, a month
     /// or a quarter as the company files, and B2B. A report given only dates is for those
-    /// dates (Custom), and Custom without them is Books' last three months.
+    /// dates (Custom), and Custom without them is the three calendar months to today (Books
+    /// counts back three months from today).
     pub fn set_default_filters(&mut self, filing: Filing, today: Date) {
         if self.period.is_none() {
             if self.from_date.is_some() || self.to_date.is_some() {
@@ -247,7 +248,7 @@ impl Gstr {
                     self.to_date = Some(today);
                 }
                 if self.from_date.is_none() {
-                    self.from_date = today.checked_sub(3.months()).ok();
+                    self.from_date = today.first_of_month().checked_sub(2.months()).ok();
                 }
                 if self.fiscal_year.is_none() {
                     self.fiscal_year = self.from_date.map(period::fiscal_year_of);

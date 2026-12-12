@@ -827,6 +827,15 @@ fn gstr_starts_at_the_latest_period_that_has_ended() {
     assert_eq!(report.period, Some(Period::Custom));
     assert_eq!(report.to_date, Some(today));
     assert_eq!(report.due_date(), None);
+
+    // Custom without dates is the three calendar months to today.
+    let mut report = Gstr::new();
+    report.period = Some(Period::Custom);
+    report.set_default_filters(Filing::Monthly, today);
+    assert_eq!(
+        (report.from_date, report.to_date),
+        (Some(date(2026, 9, 1)), Some(today))
+    );
 }
 
 #[test]
