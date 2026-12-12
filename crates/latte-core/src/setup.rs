@@ -239,6 +239,15 @@ fn text(value: &str) -> DocValue {
     DocValue::Text(value.to_owned())
 }
 
+/// A value the setup wizard may leave empty (the name and email): unset when it is.
+fn optional_text(value: &str) -> DocValue {
+    if value.is_empty() {
+        DocValue::Null
+    } else {
+        text(value)
+    }
+}
+
 fn values<const N: usize>(values: [(&str, DocValue); N]) -> DocValueMap {
     values.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
 }
@@ -345,8 +354,8 @@ fn update_accounting_settings(options: &SetupWizardOptions, fyo: &mut Fyo) -> Re
         values([
             ("companyName", text(&options.company_name)),
             ("country", text(&options.country)),
-            ("fullname", text(&options.fullname)),
-            ("email", text(&options.email)),
+            ("fullname", optional_text(&options.fullname)),
+            ("email", optional_text(&options.email)),
             ("bankName", text(&options.bank_name)),
             ("fiscalYearStart", date_value(options.fiscal_year_start)?),
             ("fiscalYearEnd", date_value(options.fiscal_year_end)?),
@@ -363,7 +372,7 @@ fn update_print_settings(options: &SetupWizardOptions, fyo: &mut Fyo) -> Result<
         values([
             ("logo", logo),
             ("companyName", text(&options.company_name)),
-            ("email", text(&options.email)),
+            ("email", optional_text(&options.email)),
             ("displayLogo", DocValue::Bool(options.logo.is_some())),
         ]),
     )

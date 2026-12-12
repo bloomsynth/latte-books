@@ -244,8 +244,34 @@ fn get_app_schemas(country_code: &str) -> Result<StubMap, Error> {
     let combined_schemas = get_regional_combined_schemas(app_schema_map, regional_schema_map);
     let latte_schema_map = get_map_from_list(regional.latte)?;
     let combined_schemas = get_regional_combined_schemas(combined_schemas, latte_schema_map);
-    let schema_map = get_abstract_combined_schemas(combined_schemas);
+    let mut schema_map = get_abstract_combined_schemas(combined_schemas);
+    make_optional(&mut schema_map);
     Ok(clean_schemas(schema_map))
+}
+
+/// Fields Books requires that Latte doesn't (`docs/DEVIATIONS.md`): the name and email asked
+/// for when a company is set up. Nothing in the books reads them, and an email is only
+/// printed when there is one.
+const OPTIONAL: [(&str, &str); 4] = [
+    ("SetupWizard", "fullname"),
+    ("SetupWizard", "email"),
+    ("AccountingSettings", "fullname"),
+    ("AccountingSettings", "email"),
+];
+
+fn make_optional(schema_map: &mut StubMap) {
+    for (schema_name, fieldname) in OPTIONAL {
+        let Some(schema) = schema_map.get_mut(schema_name) else {
+            continue;
+        };
+        for field in fields_mut(schema) {
+            if field.get("fieldname").and_then(Value::as_str) == Some(fieldname)
+                && let Value::Object(field) = field
+            {
+                field.shift_remove("required");
+            }
+        }
+    }
 }
 
 fn clean_schemas(mut schema_map: StubMap) -> StubMap {

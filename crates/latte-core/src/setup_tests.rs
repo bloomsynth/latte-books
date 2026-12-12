@@ -206,3 +206,32 @@ fn one_value_reads_as_the_whole_document_would() {
         None
     );
 }
+
+#[test]
+fn a_company_can_be_set_up_without_a_name_or_email() {
+    let file = TempFile::new("no name");
+    let mut options = SetupWizardOptions::for_country("India", date(2026, 10, 23));
+    options.company_name = "Acme".into();
+    options.bank_name = "Acme Bank".into();
+    let mut fyo = setup_instance(&file.0, &options, "test").unwrap();
+    for (schema_name, fieldname) in [
+        ("AccountingSettings", "fullname"),
+        ("AccountingSettings", "email"),
+        ("PrintSettings", "email"),
+    ] {
+        assert_eq!(
+            setting(&fyo, schema_name, fieldname),
+            None,
+            "{schema_name}.{fieldname}"
+        );
+    }
+
+    // Settings still save without them.
+    let mut doc = fyo.get_doc("AccountingSettings", None).unwrap();
+    doc.set_value("companyName", text("Acme Roasters"));
+    doc.sync(&mut fyo).unwrap();
+    assert_eq!(
+        setting(&fyo, "AccountingSettings", "companyName"),
+        Some(text("Acme Roasters"))
+    );
+}
