@@ -2,9 +2,9 @@
 //!
 //! The filters run the report again as they change, and Export saves it as CSV.
 //!
-//! As in Books, the filters are a grid of labelled controls, the rows are 48px with fixed
-//! column widths, a group row folds what is under it, and the ledgers come a page at a
-//! time.
+//! As in Books, the filters are labelled controls (as many to a row as the window fits),
+//! the rows are 48px with fixed column widths, a group row folds what is under it, and
+//! the ledgers come a page at a time.
 //!
 //! A date filter opens the calendar of `date_picker.rs` when clicked, as Books' date
 //! input opens the browser's; it can be typed as YYYY-MM-DD too.
@@ -84,6 +84,10 @@ pub struct ReportPage {
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
+
+/// A filter's width: Books' five to a row at the default window size. A checkbox is
+/// at least this wide, and wider when its label needs it.
+const FILTER_WIDTH: Pixels = px(176.);
 
 /// `wconst`: a column of width 1 is 8rem.
 const WCONST: f32 = 128.;
@@ -738,6 +742,7 @@ impl ReportPage {
                 div()
                     .v_flex()
                     .relative()
+                    .w(FILTER_WIDTH)
                     .child(label())
                     .child(
                         control_frame(false, focused)
@@ -793,16 +798,19 @@ impl ReportPage {
             }
             Some(FilterControl::Link(state)) => div()
                 .v_flex()
+                .w(FILTER_WIDTH)
                 .child(label())
                 .child(state.clone())
                 .into_any_element(),
             Some(FilterControl::Check) | None => {
                 let checked = self.report.get(&filter.fieldname) == FilterValue::Bool(true);
                 let fieldname = filter.fieldname.clone();
-                // `Check.vue` with a border, at the foot of its cell (`self-end`).
+                // `Check.vue` with a border, level with the other controls' feet, and as
+                // wide as its label needs: a long label is never cut off.
                 div()
                     .id(SharedString::from(format!("filter-{fieldname}")))
-                    .mt_auto()
+                    .flex_none()
+                    .min_w(FILTER_WIDTH)
                     .h_flex()
                     .min_h(px(30.))
                     .px_2()
@@ -817,6 +825,7 @@ impl ReportPage {
                             .ml_3()
                             .text_13()
                             .text_color(gray(600))
+                            .whitespace_nowrap()
                             .child(filter.label.clone()),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -1329,9 +1338,12 @@ impl Render for ReportPage {
             .children(self.error.clone().map(|e| error_message(e, cx)))
             .when(!self.filters.is_empty(), |d| {
                 d.child(
+                    // As many filters to a row as fit, so none is cut off in a narrow
+                    // window or behind a long label.
                     div()
-                        .grid()
-                        .grid_cols(5)
+                        .flex()
+                        .flex_wrap()
+                        .items_end()
                         .gap_4()
                         .p_4()
                         .flex_none()
