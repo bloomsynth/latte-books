@@ -13,6 +13,8 @@
 //!   asks whether to overwrite the existing file.
 //! - A Theme section picks the app's theme, as Settings' Appearance tab does.
 //! - Esc cancels, as the Cancel button does, asking first once anything has been filled.
+//! - Full Name and Email are optional: nothing in the books reads them. An email given is
+//!   still checked.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -47,6 +49,9 @@ const TEXT_FIELDS: [(&str, &str, &str); 4] = [
     ("email", "Email", "john@doe.com"),
     ("bankName", "Bank Name", "Prime Bank"),
 ];
+
+/// The text fields that may be left empty.
+const OPTIONAL_FIELDS: [&str; 2] = ["fullname", "email"];
 
 pub struct SetupWizard {
     options: SetupWizardOptions,
@@ -466,8 +471,6 @@ impl SetupWizard {
 
         let missing: Vec<&str> = [
             ("Company Name", self.options.company_name.is_empty()),
-            ("Full Name", self.options.fullname.is_empty()),
-            ("Email", self.options.email.is_empty()),
             ("Country", self.options.country.is_empty()),
             ("Currency", self.options.currency.is_empty()),
             ("Bank Name", self.options.bank_name.is_empty()),
@@ -481,7 +484,7 @@ impl SetupWizard {
         .collect();
         let result = if !missing.is_empty() {
             Err(format!("Please fill in {}", missing.join(", ")))
-        } else if !is_email(&self.options.email) {
+        } else if !self.options.email.is_empty() && !is_email(&self.options.email) {
             Err(format!("Invalid email: {}", self.options.email))
         } else {
             self.read_dates(cx)
@@ -548,7 +551,8 @@ fn new_file_path(company_name: &str) -> Result<PathBuf, String> {
 
 impl Render for SetupWizard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // A required field: its label, then its control with Books' red mark while empty.
+        // A field: its label, then its control with Books' red mark while a required one is
+        // empty.
         let labelled = |label: &str, control: AnyElement, empty: bool, cx: &App| {
             div()
                 .v_flex()
@@ -635,7 +639,10 @@ impl Render for SetupWizard {
             let mandatory = !picked(link, cx);
             link.update(cx, |link, _| link.set_mandatory(mandatory));
         }
-        let filled = TEXT_FIELDS.iter().all(|(f, ..)| !empty(&self.texts[f], cx))
+        let filled = TEXT_FIELDS
+            .iter()
+            .filter(|(f, ..)| !OPTIONAL_FIELDS.contains(f))
+            .all(|(f, ..)| !empty(&self.texts[f], cx))
             && [&self.country, &self.currency, &self.chart]
                 .into_iter()
                 .all(|l| picked(l, cx))
@@ -648,7 +655,8 @@ impl Render for SetupWizard {
                 .iter()
                 .find(|(f, ..)| *f == name)
                 .map_or("", |(_, l, _)| l);
-            labelled(label, text(state, window, cx), empty(state, cx), cx)
+            let missing = !OPTIONAL_FIELDS.contains(&name) && empty(state, cx);
+            labelled(label, text(state, window, cx), missing, cx)
         };
         // `CommonFormSection.vue` for the schema's sections: Default, Locale, Accounting.
         let section = |title: Option<&str>, fields: Vec<AnyElement>, first: bool| {
