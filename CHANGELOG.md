@@ -17,6 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Improvements
+
+- **Name and email optional:** Set up your organization no longer asks for your name and
+  email before it creates the company. You can add them later in Settings → General, and
+  the email your invoices show in Settings → Print.
+
 ## [0.1.0-beta.13] - 2026-12-11
 
 The Balance Sheet now shows your balances in every period, date fields get a calendar
