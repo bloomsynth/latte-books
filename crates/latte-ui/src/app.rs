@@ -39,22 +39,29 @@ impl LatteApp {
             Some(Ok(session)) if session.setup_complete() => {
                 app.show_desk(session, None, window, cx)
             }
-            _ => app.show_selector(None, window, cx),
+            _ => app.show_selector(None, None, window, cx),
         }
         app
     }
 
+    /// `back` is the company Change DB left, which Esc opens again; it is kept while the
+    /// user goes into New Company and cancels, or picks a file that won't open.
     fn show_selector(
         &mut self,
         error: Option<String>,
+        back: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selector = cx.new(|cx| Selector::new(error, window, cx));
+        let selector = cx.new(|cx| {
+            let mut selector = Selector::new(error, window, cx);
+            selector.back = back.clone();
+            selector
+        });
         self._subscriptions = vec![cx.subscribe_in(
             &selector,
             window,
-            |this, _, event: &Selected, window, cx| match event {
+            move |this, _, event: &Selected, window, cx| match event {
                 Selected::Open(path) => match Session::open(path) {
                     Ok(session) if session.setup_complete() => {
                         this.show_desk(session, None, window, cx)
@@ -64,29 +71,30 @@ impl LatteApp {
                             "{} was not set up. Make a new company instead.",
                             path.display()
                         )),
+                        back.clone(),
                         window,
                         cx,
                     ),
-                    Err(e) => this.show_selector(Some(e), window, cx),
+                    Err(e) => this.show_selector(Some(e), back.clone(), window, cx),
                 },
-                Selected::New => this.show_setup(window, cx),
+                Selected::New => this.show_setup(back.clone(), window, cx),
             },
         )];
         self.screen = Screen::Selector(selector);
         cx.notify();
     }
 
-    fn show_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_setup(&mut self, back: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         let wizard = cx.new(|cx| SetupWizard::new(window, cx));
         self._subscriptions = vec![cx.subscribe_in(
             &wizard,
             window,
-            |this, _, event: &SetUp, window, cx| match event {
+            move |this, _, event: &SetUp, window, cx| match event {
                 SetUp::Done(path) => match Session::open(path) {
                     Ok(session) => this.show_desk(session, None, window, cx),
-                    Err(e) => this.show_selector(Some(e), window, cx),
+                    Err(e) => this.show_selector(Some(e), back.clone(), window, cx),
                 },
-                SetUp::Back => this.show_selector(None, window, cx),
+                SetUp::Back => this.show_selector(None, back.clone(), window, cx),
             },
         )];
         self.screen = Screen::Setup(wizard);
@@ -113,17 +121,14 @@ impl LatteApp {
                 window.set_window_title("Latte Books");
                 // `showDbSelector` clears what the company kept: the recent searches.
                 session::set_config_value(crate::search_bar::RECENTS_KEY, "[]");
-                this.show_selector(None, window, cx);
                 // Esc opens the company left again.
-                if let Screen::Selector(selector) = &this.screen {
-                    selector.update(cx, |selector, _| selector.back = Some(back));
-                }
+                this.show_selector(None, Some(back), window, cx);
             }),
             cx.subscribe_in(&desk, window, |this, desk, event: &Reopen, window, cx| {
                 let path = desk.read(cx).path();
                 match Session::open(&path) {
                     Ok(session) => this.show_desk(session, Some(event.0.clone()), window, cx),
-                    Err(e) => this.show_selector(Some(e), window, cx),
+                    Err(e) => this.show_selector(Some(e), None, window, cx),
                 }
             }),
         ];

@@ -310,3 +310,23 @@ fn a_required_custom_field_needs_a_default() {
     assert!(!colour.required);
     assert_eq!(colour.default, None);
 }
+
+#[test]
+fn the_setup_name_and_email_are_optional() {
+    for country in COUNTRIES {
+        let schemas = get_schemas(country, &[]).unwrap();
+        for schema in ["SetupWizard", "AccountingSettings"] {
+            for fieldname in ["fullname", "email"] {
+                let field = schemas[schema].field(fieldname).unwrap();
+                assert!(!field.required, "{country} {schema}.{fieldname}");
+            }
+        }
+        // Books' other required settings stay required.
+        assert!(
+            schemas["AccountingSettings"]
+                .field("companyName")
+                .unwrap()
+                .required
+        );
+    }
+}

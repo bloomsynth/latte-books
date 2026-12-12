@@ -34,7 +34,7 @@ use std::sync::Arc;
 use crate::books::{self, Text as _, black, gray, white};
 use crate::widgets::{
     Button, DialogButton, Kind as DialogKind, Toast, check_box, control_frame, dialog,
-    dropdown_item, field_label, mandatory_mark, pill, popover_panel, show_toast,
+    dropdown_item, field_label, fitted_text, mandatory_mark, pill, popover_panel, show_toast,
 };
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::*;
@@ -4018,19 +4018,26 @@ impl FormPage {
                         .or_else(|| f.label.clone())
                         .unwrap_or_default()
                 });
+                // In a table, a name too long for its column shows in full on hover.
+                let content = if in_table && !numeric {
+                    fitted_text(SharedString::from(format!("{key:?}-text")), text)
+                        .flex_1()
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when(numeric, |d| d.h_flex().justify_end())
+                        .map(|d| match placeholder {
+                            Some(placeholder) => d.text_color(gray(500)).child(placeholder),
+                            None => d.child(text),
+                        })
+                        .into_any_element()
+                };
                 frame
                     .when(link.is_some(), |d| d.pr_2())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .when(numeric, |d| d.h_flex().justify_end())
-                            .map(|d| match placeholder {
-                                Some(placeholder) => d.text_color(gray(500)).child(placeholder),
-                                None => d.child(text),
-                            }),
-                    )
+                    .child(content)
                     .children(link)
                     .into_any_element()
             }
@@ -4056,8 +4063,8 @@ impl FormPage {
             .border_color(gray(200))
             .text_color(gray(600))
             .child(index_cell().pl_2().child("#"))
-            .children(columns.iter().map(|c| {
-                cell(c)
+            .children(columns.iter().enumerate().map(|(n, c)| {
+                cell(c, n == 0)
                     .px_2()
                     .when(is_numeric(c), |d| d.justify_end())
                     .child(
@@ -4131,9 +4138,9 @@ impl FormPage {
                                     })
                                     .when(!editable, |d| d.child(format!("{}", i + 1))),
                             )
-                            .children(columns.iter().map(|c| {
+                            .children(columns.iter().enumerate().map(|(n, c)| {
                                 let key = Key::Cell(f.fieldname.clone(), i, c.fieldname.clone());
-                                cell(c).child(self.render_control(&key, c, window, cx))
+                                cell(c, n == 0).child(self.render_control(&key, c, window, cx))
                             }))
                             // `canEditRow`: the row's edit button opens its form beside this one.
                             .when(f.edit, |d| {
@@ -4473,15 +4480,22 @@ fn control_kind(f: &Field, read_only: bool) -> Kind {
     }
 }
 
-/// A column of `Table.vue`'s `Row`: each `1fr`, numbers to the right.
-fn cell(f: &Field) -> Div {
+/// A column of `Table.vue`'s `Row`: each `1fr`, numbers to the right. In a table wider
+/// than the form (full width), the columns after the first stop at [`MAX_CELL`], so the
+/// first, the row's name (an invoice's Item), takes the room that is left.
+fn cell(f: &Field, first: bool) -> Div {
     div()
         .flex_1()
         .flex_basis(px(0.))
         .min_w_0()
+        .when(!first, |d| d.max_w(MAX_CELL))
         .h_flex()
         .when(is_numeric(f), |d| d.justify_end())
 }
+
+/// The widest a table column other than the first gets: more than a column has in the
+/// form's 600px, so only a full-width table gives its first column the extra room.
+const MAX_CELL: Pixels = px(160.);
 
 /// The index column: `0.3fr`.
 fn index_cell() -> Div {

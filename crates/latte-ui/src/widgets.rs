@@ -1,6 +1,7 @@
 //! Small pieces the screens share, drawn as Books draws them: buttons, page headers,
 //! badges, messages, labels and the controls' frames.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -14,6 +15,75 @@ use crate::books::{self, Text as _, black, gray, white};
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type MouseDownHandler = dyn Fn(&MouseDownEvent, &mut Window, &mut App);
 type ClickFn = dyn Fn(&ClickEvent, &mut Window, &mut App);
+
+/// How wide `text` is at `size` in the theme's font.
+pub fn text_width(text: &str, size: Pixels, window: &Window) -> Pixels {
+    let run = TextRun {
+        len: text.len(),
+        font: font(crate::theme::palette().font),
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(SharedString::from(text.to_owned()), size, &[run], None)
+        .width
+}
+
+/// The room a piece of text had when last drawn, to tell whether it was cut off.
+#[derive(Clone)]
+pub struct Room(Rc<Cell<Pixels>>);
+
+impl Default for Room {
+    fn default() -> Self {
+        Self(Rc::new(Cell::new(px(f32::MAX))))
+    }
+}
+
+impl Room {
+    /// Keeps the width of `div`'s first child as it is drawn.
+    pub fn measure(&self, div: Div) -> Div {
+        let room = self.0.clone();
+        div.on_children_prepainted(move |bounds, _, _| {
+            if let Some(bounds) = bounds.first() {
+                room.set(bounds.size.width);
+            }
+        })
+    }
+
+    /// Whether `text` at `size`, less `padding`, didn't fit the last time it was drawn.
+    pub fn cuts(&self, text: &str, size: Pixels, padding: Pixels, window: &Window) -> bool {
+        !text.is_empty() && text_width(text, size, window) > self.0.get() - padding + px(0.5)
+    }
+}
+
+/// A tooltip with `text` in full, when the field showing it cut it off; nothing when it
+/// fitted.
+pub fn full_text_tooltip(
+    text: &SharedString,
+    room: &Room,
+    padding: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyView {
+    if room.cuts(text, px(13.), padding, window) {
+        Tooltip::new(text.clone()).build(window, cx)
+    } else {
+        cx.new(|_| EmptyView).into()
+    }
+}
+
+/// 13px text that ends in "…" when it doesn't fit, and shows in full in a tooltip then.
+pub fn fitted_text(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+    let room = Room::default();
+    room.measure(div().min_w_0())
+        .child(div().w_full().truncate().child(text.clone()))
+        .id(id)
+        .tooltip(move |window, cx| full_text_tooltip(&text, &room, px(0.), window, cx))
+}
 
 /// `src/components/Button.vue`: a 32px-high button, `secondary` (gray) unless made
 /// `primary` (black). An icon-only button is narrower (`:icon="true"`).

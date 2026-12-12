@@ -249,7 +249,33 @@ what Books already saved is left as it is.
   column. An account with entries only on that day shows as a row of zeros.
 - **In Latte:** the entries read start where the first period starts.
 - **How we know:** from the code; seen in Latte 0.1.0-beta.12, which copied it.
-- **Test:** `profit_and_loss_reads_only_the_entries_of_its_periods`.
+- **Test:** `profit_and_loss_months_start_on_the_first`.
+
+### Until Date periods count back from the To Date
+
+- **In Books:** with Based On "Until Date", each period is counted back from the To Date,
+  and the To Date defaults to tomorrow. On 12 December the monthly columns are 13
+  November to 13 December, 13 October to 13 November and so on, labelled Dec 13, Nov 13
+  and Oct 13.
+- **What it does to your books:** no column is a calendar month, so the figures match
+  neither a month's books nor a return, and the latest takes in tomorrow.
+- **In Latte:** periods are whole calendar months, and quarters, half years and years of
+  the fiscal year; only the latest ends early, on the To Date, which defaults to today.
+  Profit And Loss columns are named by their months ("Dec 2026 (to Dec 12)", "Nov
+  2026"), the Balance Sheet's by the day the balances are at.
+- **How we know:** seen in Latte 0.1.0-beta.13, which copied it, 2026-12-12.
+- **Test:** `until_date_periods_are_whole_months_quarters_and_years`.
+
+### The ledgers' default dates take in a day too many
+
+- **In Books:** the General Ledger, Stock Ledger and Stock Balance default to a year ago
+  through tomorrow.
+- **What it does to your books:** the default view starts mid-month and takes in
+  tomorrow's entries.
+- **In Latte:** the twelve calendar months to today, from the 1st of the month eleven
+  months back.
+- **How we know:** from the code.
+- **Test:** `ledgers_default_to_the_twelve_months_to_today`.
 
 ### The Trial Balance's closing isn't the closing
 
@@ -752,6 +778,16 @@ what Books already saved is left as it is.
 - **In Latte:** a period starts at the start of its first day.
 - **How we know:** from the code.
 - **Test:** none yet.
+
+### This Year and This Quarter start mid-month
+
+- **In Books:** This Year and This Quarter count back 12 or 3 months from tomorrow, and
+  the queries take in tomorrow.
+- **What it does to your books:** the days before the first whole month count in the
+  totals and the expenses but in none of the chart's months.
+- **In Latte:** periods start on the 1st of a month and end today.
+- **How we know:** from the code.
+- **Test:** `periods_are_whole_months_to_today`.
 
 ## Custom fields
 
