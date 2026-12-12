@@ -27,7 +27,7 @@ use gpui_kit::*;
 
 use crate::books::{self, Text as _, gray};
 use crate::i18n::t;
-use crate::widgets::{badge, control_frame, popover_panel, selector_icon};
+use crate::widgets::{Room, badge, control_frame, full_text_tooltip, popover_panel, selector_icon};
 
 /// An option was picked: its value.
 pub struct LinkPicked(pub SharedString);
@@ -101,6 +101,8 @@ pub struct LinkInput {
     /// In a form, Enter goes on to the next field once it has picked, so the host sees it.
     pass_enter: bool,
     scroll: ScrollHandle,
+    /// The room the input had for its text, to tell when the name was cut off.
+    room: Room,
     _subscriptions: [Subscription; 2],
 }
 
@@ -156,6 +158,7 @@ impl LinkInput {
             small: false,
             pass_enter: false,
             scroll: ScrollHandle::new(),
+            room: Room::default(),
             _subscriptions: [subscription, tab],
         }
     }
@@ -345,6 +348,14 @@ impl LinkInput {
     fn open_list(&mut self, cx: &App) {
         self.refilter(cx);
         self.open = true;
+        // The list starts at the option the field holds, which it marks.
+        if self.keyword.is_none()
+            && let Some(i) = self.items.iter().position(|item| {
+                matches!(item, Item::Option(o) if Some(&self.options[*o].value) == self.value.as_ref())
+            })
+        {
+            self.scroll.scroll_to_item(i);
+        }
     }
 
     fn on_input_event(
@@ -590,7 +601,13 @@ impl LinkInput {
                             .into_any_element();
                     }
                     let content: AnyElement = match item {
-                        Item::Option(o) => self.options[*o].label.clone().into_any_element(),
+                        // The option the field holds is in bold.
+                        Item::Option(o) => div()
+                            .when(Some(&self.options[*o].value) == self.value.as_ref(), |d| {
+                                d.font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .child(self.options[*o].label.clone())
+                            .into_any_element(),
                         Item::Create => {
                             let typed = self.keyword.clone().unwrap_or_default();
                             let is_new = !typed.is_empty()
@@ -759,6 +776,28 @@ impl Render for LinkInput {
             });
         let has_link = link.is_some();
 
+        // A name too long for the field shows in full: in a tooltip on hover, and under
+        // the field while it has the keyboard and its list is closed.
+        let text: SharedString = self.input.read(cx).value().clone();
+        let padding = if self.bordered { px(24.) } else { px(16.) };
+        let full_name = (focused && !self.open && self.room.cuts(&text, px(13.), padding, window))
+            .then(|| {
+                div().absolute().left_0().bottom_0().size_0().child(
+                    deferred(
+                        anchored().snap_to_window().child(
+                            popover_panel()
+                                .mt_1()
+                                .px_2()
+                                .py_1()
+                                .text_12()
+                                .text_color(gray(800))
+                                .child(text.clone()),
+                        ),
+                    )
+                    .with_priority(1),
+                )
+            });
+
         let input = Input::new(&self.input)
             .appearance(false)
             .h(px(32.))
@@ -775,6 +814,15 @@ impl Render for LinkInput {
                 .text_color(gray(900))
                 .when(focused, |d| d.bg(gray(100)))
         };
+
+        let room = self.room.clone();
+        let text_area = room
+            .measure(div().flex_1().min_w_0())
+            .child(input)
+            .id("link-text")
+            .when(!focused && !self.open, |d| {
+                d.tooltip(move |window, cx| full_text_tooltip(&text, &room, padding, window, cx))
+            });
 
         div()
             .v_flex()
@@ -796,10 +844,11 @@ impl Render for LinkInput {
             .child(
                 frame
                     .pr_2()
-                    .child(div().flex_1().min_w_0().child(input))
+                    .child(text_area)
                     .children(link)
                     .when(!has_link, |d| d.child(selector_icon(self.mandatory))),
             )
             .children(dropdown)
+            .children(full_name)
     }
 }
