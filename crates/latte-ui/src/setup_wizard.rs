@@ -12,12 +12,15 @@
 //! - When a file of that name exists, a new file with the time in its name is made. Books
 //!   asks whether to overwrite the existing file.
 //! - A Theme section picks the app's theme, as Settings' Appearance tab does.
+//! - Esc cancels, as the Cancel button does, asking first once anything has been filled.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::books::{self, Text as _, black, gray, white};
-use crate::widgets::{Button, control_frame, mandatory_mark};
+use crate::widgets::{
+    Button, DialogButton, Kind as DialogKind, control_frame, dialog, mandatory_mark,
+};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -58,6 +61,10 @@ pub struct SetupWizard {
     error: Option<String>,
     /// The company logo picked, and its picture.
     logo: Option<(String, std::sync::Arc<Image>)>,
+    /// The wizard's own focus, so Esc reaches it before a field is clicked.
+    focus: FocusHandle,
+    /// Esc asked whether to drop what was filled; the focus to give back on No.
+    confirm_cancel: Option<Option<FocusHandle>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -197,6 +204,8 @@ impl SetupWizard {
                 }
             });
         }));
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
 
         Self {
             options,
@@ -209,8 +218,66 @@ impl SetupWizard {
             picker: None,
             error: None,
             logo: None,
+            focus,
+            confirm_cancel: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Something the user filled or picked, which cancelling would drop. The dates and
+    /// the currency and chart a country fills in don't count on their own.
+    fn has_input(&self, cx: &App) -> bool {
+        self.logo.is_some()
+            || self.country.read(cx).value().is_some()
+            || TEXT_FIELDS
+                .iter()
+                .any(|(f, ..)| !self.texts[f].read(cx).value().trim().is_empty())
+    }
+
+    /// Esc with nothing open: cancels, asking first when something has been filled.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &event.keystroke;
+        let m = &k.modifiers;
+        if k.key != "escape" || m.control || m.alt || m.platform || m.shift {
+            return;
+        }
+        cx.stop_propagation();
+        if self.confirm_cancel.is_some() {
+            return;
+        }
+        if self.has_input(cx) {
+            self.confirm_cancel = Some(window.focused(cx));
+            cx.notify();
+        } else {
+            cx.emit(SetUp::Back);
+        }
+    }
+
+    /// "Discard changes?", as a form asks when Esc would leave its changes behind.
+    fn render_confirm_cancel(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.confirm_cancel.as_ref()?;
+        let yes = cx.listener(|this, _, _, cx| {
+            this.confirm_cancel = None;
+            cx.emit(SetUp::Back);
+        });
+        let no = cx.listener(|this, _, window, cx| {
+            let back = this.confirm_cancel.take().flatten();
+            back.unwrap_or_else(|| this.focus.clone()).focus(window, cx);
+            cx.notify();
+        });
+        Some(
+            dialog(
+                t("Discard changes?"),
+                Some(t("The company details filled in will be lost.").into()),
+                DialogKind::Warning,
+                vec![
+                    DialogButton::new(t("Yes"), true, yes),
+                    DialogButton::new(t("No"), false, no).escape(),
+                ],
+                window,
+            )
+            .into_any_element(),
+        )
     }
 
     /// The wizard's formulas: a country sets the currency, the chart and the fiscal year.
@@ -667,12 +734,16 @@ impl Render for SetupWizard {
                 .into_any_element(),
         ];
 
+        let confirm_cancel = self.render_confirm_cancel(window, cx);
         div()
             .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
             .h_flex()
             .justify_center()
             .py_4()
             .bg(gray(25))
+            .children(confirm_cancel)
             .child(
                 div()
                     .v_flex()
