@@ -101,7 +101,7 @@ at a time.
 | **Esc** or **Shift+Backspace** | Go back to the previous page. |
 | **Shift+H** | Show or hide the sidebar. |
 | **Alt+F2** | Set the working period: the dates every report opens with, until you close the company. |
-| **F3** | Change the company. In the company list, the arrows move, Enter or a file's number opens one, and Esc returns to the company you left. |
+| **F3** | Change the company. In the company list, the arrows move, Enter or a file's number opens one, and Esc returns to the company you left. On the New Company screen, Esc cancels, asking first if anything has been filled in. |
 | **F11** or **Ctrl+,** | Open Settings. Ctrl+PageUp and Ctrl+PageDown change its tab. |
 | **F1** | Open the help for the page you're on. On the Keyboard Shortcuts page, it opens this guide. |
 | **Ctrl+/** | Show or hide the keyboard shortcuts. |
