@@ -3,8 +3,8 @@
 //
 // Books bug Latte fixes: the To Date is included, as in the Stock Ledger.
 
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
-use jiff::{ToSpan, ZonedDateTime};
 
 use crate::Error;
 use crate::fyo::Fyo;
@@ -26,11 +26,12 @@ pub struct StockBalance {
 }
 
 impl StockBalance {
-    /// `setDefaultFilters`: from a year ago to tomorrow.
+    /// `setDefaultFilters`: the twelve calendar months to today.
     pub fn set_default_filters(&mut self, today: Date) {
         if self.to_date.is_none() {
-            self.to_date = today.checked_add(1.day()).ok();
-            self.from_date = today.checked_sub(1.year()).ok();
+            let (from, to) = crate::reports::last_twelve_months(today);
+            self.from_date = Some(from);
+            self.to_date = Some(to);
         }
     }
 

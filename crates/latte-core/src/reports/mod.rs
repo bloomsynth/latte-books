@@ -208,6 +208,18 @@ pub trait Report {
     }
 }
 
+/// The default dates of the General Ledger, Stock Ledger and Stock Balance: the twelve
+/// calendar months to today, from the first of the month eleven months back. Books goes
+/// from a year ago to tomorrow, which takes in a day too many at each end.
+pub fn last_twelve_months(today: Date) -> (Date, Date) {
+    use jiff::ToSpan;
+    let from = today
+        .first_of_month()
+        .checked_sub(11.months())
+        .unwrap_or(today);
+    (from, today)
+}
+
 /// `getCsvData`: the columns' labels, then a line per row, as RFC 4180 CSV with CRLF line
 /// ends. Amounts are written to the display precision, dropping zero decimals.
 pub fn csv(columns: &[Column], rows: &[ReportRow], display_precision: usize) -> String {

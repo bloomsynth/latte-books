@@ -562,3 +562,11 @@ fn the_working_period_sets_the_reports_dates() {
     apply_working_period(profit.as_mut(), &fyo, period, &[]);
     assert_eq!(profit.get("toDate"), FilterValue::Date(period.to));
 }
+
+#[test]
+fn ledgers_default_to_the_twelve_months_to_today() {
+    let mut report = GeneralLedger::default();
+    report.set_default_filters(date(2026, 12, 12));
+    assert_eq!(report.get("fromDate"), FilterValue::Date(date(2026, 1, 1)));
+    assert_eq!(report.get("toDate"), FilterValue::Date(date(2026, 12, 12)));
+}
