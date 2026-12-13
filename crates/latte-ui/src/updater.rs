@@ -12,7 +12,8 @@
 //! link to the release instead.
 //!
 //! While it updates, the sidebar's foot and Settings → System show the step it is on
-//! (downloading, with how much is done, checking the signature, installing, restarting).
+//! (connecting, downloading with how much is done, checking the signature, installing,
+//! restarting).
 //! If a step fails, they say which one and why, and the sidebar offers to try again.
 //!
 //! A debug build doesn't check, unless `LATTE_UPDATE_ENDPOINT` names a `latest.json` to
@@ -101,8 +102,17 @@ impl Progress {
         }
     }
 
+    /// Whether the download has asked for the file but no byte of it has come yet: the
+    /// time it takes to reach GitHub, follow its link to the file's server and hear back.
+    fn connecting(&self) -> bool {
+        self.stage == Stage::Downloading && self.received == 0
+    }
+
     /// One short line for the sidebar: "Downloading update… 42%".
     pub fn short_text(&self) -> String {
+        if self.connecting() {
+            return t("Connecting to GitHub…");
+        }
         match self.stage {
             Stage::Downloading => match self.fraction() {
                 Some(f) => format!("{} {}%", t("Downloading update…"), (f * 100.0).floor()),
@@ -117,6 +127,9 @@ impl Progress {
     /// The full line for Settings: "Downloading Latte Books 0.2.0: 12.3 MB of 40.1 MB (30%)".
     pub fn long_text(&self) -> String {
         let name = format!("{} {}", t("Latte Books"), self.version);
+        if self.connecting() {
+            return format!("{} {name}…", t("Connecting to GitHub to download"));
+        }
         match self.stage {
             Stage::Downloading => {
                 let done = match self.total.filter(|&total| total > 0) {
@@ -563,6 +576,16 @@ mod tests {
         assert_eq!(
             p.long_text(),
             "Downloading Latte Books 0.2.0: 12.3 MB of 40.1 MB (30%)"
+        );
+    }
+
+    #[test]
+    fn before_the_first_byte_it_says_it_is_connecting() {
+        let p = progress(Stage::Downloading, 0, None);
+        assert_eq!(p.short_text(), "Connecting to GitHub…");
+        assert_eq!(
+            p.long_text(),
+            "Connecting to GitHub to download Latte Books 0.2.0…"
         );
     }
 
