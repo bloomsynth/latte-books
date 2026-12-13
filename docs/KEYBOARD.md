@@ -5,7 +5,7 @@ field and table row, save it, step to the next one and run a report without touc
 mouse. This guide covers every key, and how they fit together.
 
 <p align="center">
-  <img src="images/keyboard-shortcuts.png" alt="The Keyboard Shortcuts page: the eight keys to learn first in tiles on top, a search box, and every shortcut grouped by where it works" width="100%">
+  <img src="images/keyboard-shortcuts.png" alt="The Keyboard Shortcuts page: a search box, the eight keys to learn first in tiles, the everyday entry keys in one line, and every shortcut grouped by where it works" width="100%">
 </p>
 
 **Press Ctrl+/ anywhere to see the shortcuts** over the page you're on, without leaving
@@ -19,14 +19,19 @@ On a Mac, Ctrl in this guide is ⌘ (Command), except where it says Control.
 
 | Key | What it does |
 | --- | --- |
-| **Enter** | Next field. Shift+Enter goes back. Past the last field, Enter saves. |
-| **Ctrl+S** | Save the entry, or submit a saved one. |
-| **F4 to F9** | Start a new entry: F8 is a sales invoice, F9 a purchase invoice. |
-| **Alt+G** | Go anywhere: type the name of a list, report or entry, then Enter. |
-| **Alt+S** | Move to the sidebar. The arrows move and Enter opens a page. |
-| **PageUp / PageDown** | Open the newer or older entry, without going back to the list. |
-| **Esc** | Back. On an entry with unsaved changes, it asks first. |
+| **Ctrl+K** | Quick Search: go to any entry, list, report or page, or create one, by typing its name. Alt+G does the same. |
+| **F4 to F9** | Start a new entry from any page: F8 is a sales invoice, F9 a purchase invoice, F5 and F6 payments. |
+| **Shift+H** | Hide or show the sidebar. Alt+S moves into it, and the arrows move through it. |
+| **Ctrl+R** | In a text field, such as the narration, fill in what your last entry of this type had there. |
+| **Alt+F2** | Set the working period: the dates every report opens with. |
+| **Ctrl+F** | Go to the filters of the list or report on screen. |
+| **Ctrl+P** | Open the print view of the entry or report on screen. |
 | **Ctrl+/** | Show the keyboard shortcuts. |
+
+In an entry, the keys you'd expect work too: **Enter** goes to the next field and
+**Shift+Enter** back, **Tab** moves through every control, **Ctrl+S** saves,
+**PageUp / PageDown** open the newer or older entry and **Esc** goes back, asking first
+about unsaved changes.
 
 ## New entries from anywhere
 
