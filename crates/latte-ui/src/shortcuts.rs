@@ -13,7 +13,8 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use latte_core::views::shortcuts::{
-    ESSENTIALS, GROUPS, GUIDE_URL, PMOD, Shortcut, ShortcutGroup, key_label, keys_text, matches,
+    ENTRY_BASICS, ESSENTIALS, GROUPS, GUIDE_URL, PMOD, Shortcut, ShortcutGroup, key_label,
+    keys_text, matches,
 };
 
 use crate::books::{self, Text as _, gray};
@@ -170,7 +171,8 @@ fn group_card(group: &ShortcutGroup, shortcuts: Vec<&Shortcut>) -> Div {
         }))
 }
 
-/// The keys to learn first: two rows of four tiles.
+/// The keys to learn first: two rows of four tiles, then the entry keys most people
+/// already know in one line.
 fn essentials() -> Div {
     let tile = |i: usize| {
         let e = &ESSENTIALS[i];
@@ -210,6 +212,30 @@ fn essentials() -> Div {
         )
         .child(row(0))
         .child(row(4))
+        .child(
+            div()
+                .h_flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x_5()
+                .gap_y_2()
+                .pt_1()
+                .text_12()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gray(600))
+                        .child(t("IN AN ENTRY")),
+                )
+                .children(ENTRY_BASICS.iter().map(|(keys, what)| {
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(shortcut_keys(keys))
+                        .child(div().text_color(gray(700)).child(t(what)))
+                })),
+        )
 }
 
 impl Render for ShortcutsView {

@@ -265,41 +265,52 @@ const fn e(keys: &'static [&'static str], title: &'static str, text: &'static st
 
 pub const ESSENTIALS: [Essential; 8] = [
     e(
-        &[ENTER],
-        "Next field",
-        "Shift+Enter goes back. Past the last field, Enter saves.",
+        &[PMOD, "K"],
+        "Quick Search",
+        "Go to any entry, list, report or page, or create one, by typing its name. Alt+G too.",
     ),
     e(
-        &[PMOD, "S"],
-        "Save",
-        "Saves the entry, or submits a saved one.",
+        &["F4–F9"],
+        "New entries",
+        "F8 a sales invoice, F9 a purchase invoice, F5 and F6 payments, from any page.",
     ),
     e(
-        &["F8"],
-        "New invoice",
-        "F4 to F9 start the everyday entries. Save the one open first.",
+        &[SHIFT, "H"],
+        "Toggle sidebar",
+        "Hides the sidebar for more room. Alt+S moves into it, and the arrows move through it.",
     ),
     e(
-        &[ALT, "G"],
-        "Go anywhere",
-        "Type the name of a list, report or entry, and Enter.",
+        &[PMOD, "R"],
+        "Repeat last text",
+        "Fills a text field, such as the narration, with what your last entry had there.",
     ),
     e(
-        &[ALT, "S"],
-        "Sidebar",
-        "The arrows move through it and Enter opens a page.",
+        &[ALT, "F2"],
+        "Working period",
+        "Sets the dates every report opens with.",
     ),
     e(
-        &[PAGE_UP, PAGE_DOWN],
-        "Newer or older entry",
-        "Step through entries without going back to the list.",
+        &[PMOD, "F"],
+        "Filters",
+        "Goes to the filters of the list or report on screen.",
     ),
     e(
-        &[ESC],
-        "Back",
-        "Leaves the page, asking first about unsaved changes.",
+        &[PMOD, "P"],
+        "Print",
+        "Opens the print view of the entry or report on screen.",
     ),
     e(&[PMOD, "/"], "Shortcuts", "Shows this list, from anywhere."),
+];
+
+/// Latte's own: the keys for moving through an entry, shown in one line below the
+/// essentials. Most people know them already, so they come second.
+pub const ENTRY_BASICS: [(&[&str], &str); 6] = [
+    (&[ENTER], "Next field"),
+    (&[SHIFT, ENTER], "Previous field"),
+    (&["Tab"], "Next control"),
+    (&[PMOD, "S"], "Save"),
+    (&[PAGE_UP, PAGE_DOWN], "Newer or older entry"),
+    (&[ESC], "Back"),
 ];
 
 /// A shortcut's keys as the platform names them, joined as they are pressed: `Ctrl+S`.

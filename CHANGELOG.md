@@ -17,6 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Improvements
+
+- **Keyboard Shortcuts** now leads with the keys worth learning: Quick Search, F4 to F9 for
+  new entries, the sidebar, repeat last text, the working period, filters and print. Enter,
+  Tab, Ctrl+S, PageUp/PageDown and Esc sit in one line underneath.
+
 ## [0.1.0-beta.14] - 2026-12-12
 
 Reports now work in whole calendar months up to today, Esc cancels a new company, and

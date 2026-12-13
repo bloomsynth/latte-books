@@ -89,14 +89,20 @@ keyboard, from the first field of an invoice to the last row of a report:
 
 | Key | What it does |
 | --- | --- |
+| **Ctrl+K** | Quick Search: go to any entry, list, report or page by typing its name |
 | **F4 to F9** | Start a new entry: F8 a sales invoice, F9 a purchase invoice, F5 and F6 payments, F7 a journal entry, F4 a contra entry |
+| **Shift+H** | Hide or show the sidebar; Alt+S moves through it with the arrows |
+| **Ctrl+R** | Repeat the narration of your last entry |
+| **Alt+F2** | Set the dates every report opens with |
 | **Enter** | Go to the next field, and in a table, fill a row and start the next. Past the last field, Enter saves |
 | **Ctrl+S** | Save, or submit a saved entry |
 | **PageUp / PageDown** | Step to the newer or older entry, without going back to the list |
-| **Alt+G** | Go to any list, report or entry by typing its name |
-| **Alt+S** | Move through the sidebar with the arrows |
-| **Ctrl+R** | Repeat the narration of your last entry |
 | **Esc** | Back, asking first about unsaved changes |
+
+Lists and reports move with the arrows, dialogs answer to Y and N, and every button's
+tooltip names its key. You don't have to learn it all at once: press **Ctrl+/** anywhere
+to see every shortcut over the page you're on, or open **Keyboard Shortcuts** at the foot
+of the sidebar and search it, by what a key does or by the key.
 
 <p align="center">
   <img src="docs/images/keyboard-entry.png" alt="A sales invoice in the Retro theme, made from the keyboard: F8, the customer typed and picked with Enter, and two item rows filled with Enter between fields" width="100%">
@@ -108,7 +114,7 @@ to see every shortcut over the page you're on, or open **Keyboard Shortcuts** at
 of the sidebar and search it, by what a key does or by the key.
 
 <p align="center">
-  <img src="docs/images/keyboard-shortcuts.png" alt="The Keyboard Shortcuts page: the eight keys to learn first in tiles on top, a search box, and every shortcut grouped by where it works" width="100%">
+  <img src="docs/images/keyboard-shortcuts.png" alt="The Keyboard Shortcuts page: a search box, the eight keys to learn first in tiles, the everyday entry keys in one line, and every shortcut grouped by where it works" width="100%">
 </p>
 
 Every key, and how they fit together, is in the [keyboard guide](docs/KEYBOARD.md).
