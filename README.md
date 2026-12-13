@@ -32,7 +32,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="The Latte Books dashboard for a made-up coffee roaster: a year of cash in and out, paid and unpaid invoices, monthly profit and loss, with a loss over a January campaign, and a donut of the top expenses" width="100%">
+  <img src="docs/images/dashboard.png" alt="The Latte Books dashboard for a made-up coffee roaster: a year of cash in and out, paid and unpaid invoices, monthly profit and loss, with a loss over a January campaign, and a donut of the top expenses" width="49%">
+  <img src="docs/images/keyboard-entry.png" alt="A sales invoice in the Retro theme, made from the keyboard: F8, the customer typed and picked with Enter, and two item rows filled with Enter between fields" width="49%">
 </p>
 
 <p align="center">
@@ -98,15 +99,6 @@ keyboard, from the first field of an invoice to the last row of a report:
 | **Ctrl+S** | Save, or submit a saved entry |
 | **PageUp / PageDown** | Step to the newer or older entry, without going back to the list |
 | **Esc** | Back, asking first about unsaved changes |
-
-Lists and reports move with the arrows, dialogs answer to Y and N, and every button's
-tooltip names its key. You don't have to learn it all at once: press **Ctrl+/** anywhere
-to see every shortcut over the page you're on, or open **Keyboard Shortcuts** at the foot
-of the sidebar and search it, by what a key does or by the key.
-
-<p align="center">
-  <img src="docs/images/keyboard-entry.png" alt="A sales invoice in the Retro theme, made from the keyboard: F8, the customer typed and picked with Enter, and two item rows filled with Enter between fields" width="100%">
-</p>
 
 Lists and reports move with the arrows, dialogs answer to Y and N, and every button's
 tooltip names its key. You don't have to learn it all at once: press **Ctrl+/** anywhere
