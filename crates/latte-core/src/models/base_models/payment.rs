@@ -33,6 +33,10 @@
 //   amount, which is negative. Books adds it instead, so the return and the party are
 //   left owing twice the refund.
 //
+// - A payment takes its type of invoice (`referenceType`) from its first row. Books keeps it
+//   only when Make Payment sets it, so a payment made from Sales or Purchase Payments, or
+//   from an assistant, is left without one and shows in neither of those lists.
+//
 // Not ported yet, as the UI needs them: `filters`, `getActions` and
 // `getListViewSettings`.
 
@@ -375,13 +379,21 @@ fn formulas() -> Vec<Formula> {
         Formula {
             fieldname: "referenceType",
             depends_on: Some(&["for"]),
+            // Kept once set; otherwise the first row's invoice type. Books only keeps what is
+            // set, which only Make Payment sets.
             formula: |ctx, _| {
-                Ok(match ctx.doc.get("referenceType") {
-                    Some(DocValue::Text(t)) if !t.is_empty() => {
-                        Some(DocValue::Text(t.clone()).into())
-                    }
-                    _ => None,
-                })
+                if let Some(DocValue::Text(t)) = ctx.doc.get("referenceType")
+                    && !t.is_empty()
+                {
+                    return some(DocValue::Text(t.clone()));
+                }
+                Ok(ctx
+                    .doc
+                    .table("for")
+                    .first()
+                    .and_then(|row| text(row, "referenceType"))
+                    .filter(|t| !t.is_empty())
+                    .map(|t| DocValue::Text(t.to_owned()).into()))
             },
         },
         Formula {

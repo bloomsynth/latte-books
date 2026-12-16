@@ -106,6 +106,19 @@ what Books already saved is left as it is.
 - **How we know:** from the code.
 - **Test:** `a_write_off_is_no_less_than_zero_and_no_more_than_the_amount`.
 
+### A payment made by hand is missing from Sales and Purchase Payments
+
+- **In Books:** a payment's `referenceType` (Sales Invoice or Purchase Invoice) is set only
+  by Make Payment on an invoice. Its formula keeps what is set and never reads the
+  payment's rows, so a payment made from the Sales or Purchase Payments list, or by an
+  import, is saved without one.
+- **What it does to your books:** nothing to the ledger, but those two lists filter on
+  `referenceType`, so the payment shows in neither, and can only be found by its number.
+- **In Latte:** a payment without one takes it from its first row's invoice.
+- **How we know:** from the code; seen in Latte before the fix, 2026-12-16 (a receipt made
+  by an AI assistant).
+- **Test:** `a_payment_made_by_hand_takes_its_invoices_type`.
+
 ## Returns
 
 ### A return posts the invoice again instead of reversing it
