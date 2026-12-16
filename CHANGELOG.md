@@ -17,6 +17,11 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Fixes
+
+- **Number series in Settings → Defaults:** each document's number series field now
+  offers only that document's series, and a series you create there is set up for it.
+
 ## [0.1.0-beta.15] - 2026-12-16
 
 Receipts can now have their own number series, and every payment can be found in one

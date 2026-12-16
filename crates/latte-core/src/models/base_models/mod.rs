@@ -4,6 +4,7 @@ pub mod account;
 pub mod accounting_ledger_entry;
 pub mod address;
 pub mod coupon_code;
+pub mod defaults;
 pub mod invoice;
 pub mod invoice_item;
 pub mod item;

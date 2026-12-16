@@ -438,3 +438,29 @@ fn ctrl_r_repeats_the_last_entrys_text() {
     assert_eq!(last_text(&fyo, &first, "terms").unwrap(), None);
     assert_eq!(last_text(&fyo, &new, "noSuchField").unwrap(), None);
 }
+
+#[test]
+fn a_defaults_number_series_offers_only_its_documents_series() {
+    let file = crate::setup_tests::TempFile::new("defaults-series");
+    let mut fyo = crate::setup_tests::indian_company(&file);
+    let defaults = fyo.get_doc("Defaults", None).unwrap();
+    let ctx = field::context(&fyo, &defaults, None);
+    let names = |fieldname: &str| -> Vec<String> {
+        let f = defaults.schema().field(fieldname).unwrap().clone();
+        let options = field::link_options(&fyo, &f, &ctx).unwrap();
+        options.into_iter().map(|(name, _)| name).collect()
+    };
+    assert_eq!(names("receiptNumberSeries"), ["PAY-", "RCPT-"]);
+    assert_eq!(names("paymentNumberSeries"), ["PAY-", "RCPT-"]);
+    assert_eq!(names("salesInvoiceNumberSeries"), ["SINV-"]);
+    assert_eq!(names("journalEntryNumberSeries"), ["JV-"]);
+
+    // A series made from the field is for its document.
+    let receipt = defaults
+        .schema()
+        .field("receiptNumberSeries")
+        .unwrap()
+        .clone();
+    let values = create_values(&fyo, &receipt, &ctx, "");
+    assert_eq!(values.get("referenceType"), Some(&text("Payment")));
+}
