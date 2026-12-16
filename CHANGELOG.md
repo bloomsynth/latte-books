@@ -17,11 +17,32 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.15] - 2026-12-16
+
+Receipts can now have their own number series, and every payment can be found in one
+list.
+
+### What's new
+
+- **Receipt Number Series:** payments you receive can be numbered on their own, such as
+  RCPT-1001, RCPT-1002, while payments you make stay on PAY-. New companies start this
+  way. For an existing company, set it in Settings → Defaults → Receipt Number Series.
+- **Payments list:** Common → Payments lists every payment, received and made, including
+  ones not linked to an invoice such as advances. Filter it like any other list.
+
 ### Improvements
 
 - **Keyboard Shortcuts** now leads with the keys worth learning: Quick Search, F4 to F9 for
   new entries, the sidebar, repeat last text, the working period, filters and print. Enter,
   Tab, Ctrl+S, PageUp/PageDown and Esc sit in one line underneath.
+- **Updates:** while an update is starting to download, it says "Connecting to GitHub…"
+  instead of looking stuck at 0.0 MB.
+
+### Fixes
+
+- **Payments missing from Sales and Purchase Payments:** a payment made from those lists
+  or by an AI assistant, rather than with Make Payment on an invoice, now shows in its
+  list.
 
 ## [0.1.0-beta.14] - 2026-12-12
 
