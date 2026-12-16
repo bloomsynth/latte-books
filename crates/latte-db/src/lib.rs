@@ -28,7 +28,7 @@ pub use crate::converter::{
 };
 pub use crate::core::{
     DatabaseCore, FieldValue, FieldValueMap, Filter, FilterOperand, FilterValue, GetAllOptions,
-    Order, QueryFilter, RawValue, SingleValue, SingleValueQuery,
+    Order, QueryFilter, RawValue, SingleValue, SingleValueQuery, SqlQueryResult,
 };
 pub use crate::edit_log::{EditLogEntry, EditOperation};
 use crate::pesa::MoneyMaker;
@@ -154,6 +154,12 @@ impl Database {
 
     pub fn schema_map(&self) -> &SchemaMap {
         self.core.schema_map()
+    }
+
+    /// Runs a single read-only SQL query against the company database, returning up to
+    /// `max_rows` rows.
+    pub fn query_read_only(&self, sql: &str, max_rows: usize) -> Result<SqlQueryResult, Error> {
+        self.core.query_read_only(sql, max_rows)
     }
 
     pub fn country_code(&self) -> &str {

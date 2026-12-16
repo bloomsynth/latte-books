@@ -5,7 +5,7 @@ use latte_core::fyo::format::Formatter;
 use latte_core::fyo::model::helpers::is_truthy;
 use latte_core::reports::{self, FilterKind, FilterValue};
 use latte_core::{Doc, Fyo};
-use latte_db::{DocValue, DocValueMap, Filter, GetAllOptions, Order, QueryFilter};
+use latte_db::{DocValue, DocValueMap, Filter, GetAllOptions, Order, QueryFilter, RawValue};
 use latte_schema::{FieldType, Schema};
 use serde_json::{Map, Value, json};
 
@@ -163,6 +163,16 @@ pub fn list() -> Value {
             &["report"]
         ),
         tool(
+            "query_database",
+            "Runs a read-only SQLite SELECT (or WITH ... SELECT) query against the open company database for aggregations, joins, and ad-hoc analysis. Tables match document type names (such as SalesInvoice, SalesInvoiceItem, Party, Account, AccountingLedgerEntry); use sqlite_master or PRAGMA table_info(...) to inspect columns.",
+            true,
+            json!({
+                "sql": { "type": "string", "description": "A single read-only SQLite query (SELECT, WITH ... SELECT, EXPLAIN, or read-only PRAGMA)" },
+                "limit": { "type": "integer", "description": "Maximum number of rows to return (default 100, up to 1000)" },
+            }),
+            &["sql"]
+        ),
+        tool(
             "list_print_templates",
             "The print templates, with their page sizes and which one prints by default: for a document (its type and name), a document type, or every type. Templates print SalesInvoice, SalesQuote, PurchaseInvoice, JournalEntry, Payment, Shipment, PurchaseReceipt and StockMovement documents.",
             true,
@@ -290,6 +300,7 @@ fn call_text(fyo: &mut Fyo, printer: &Printer, name: &str, args: &Value) -> Outc
         }
         "list_reports" => list_reports(fyo),
         "run_report" => run_report(fyo, text_arg(args, "report")?, args.get("filters")),
+        "query_database" => query_database(fyo, args),
         "list_print_templates" => print::list_templates(fyo, args),
         "print_document" => print::print_document(fyo, printer, args),
         "print_report" => print::report_pdf(fyo, printer, args),
@@ -688,6 +699,36 @@ fn run_report(fyo: &Fyo, name: &str, filters: Option<&Value>) -> Outcome {
     let columns = report.columns(fyo, &formatter).map_err(|e| e.to_string())?;
     let rows = report.run(fyo, &formatter).map_err(|e| e.to_string())?;
     Ok(reports::csv(&columns, &rows, formatter.display_precision))
+}
+
+fn raw_value_json(value: &RawValue) -> Value {
+    match value {
+        RawValue::Null => Value::Null,
+        RawValue::Integer(i) => json!(i),
+        RawValue::Real(r) => json!(r),
+        RawValue::Text(t) => json!(t),
+    }
+}
+
+fn query_database(fyo: &Fyo, args: &Value) -> Outcome {
+    let sql = text_arg(args, "sql")?;
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(100)
+        .clamp(1, 1000) as usize;
+    let result = fyo.db.query_read_only(sql, limit).map_err(|e| e.to_string())?;
+    let rows: Vec<Value> = result
+        .rows
+        .iter()
+        .map(|row| Value::Array(row.iter().map(raw_value_json).collect()))
+        .collect();
+    pretty(&json!({
+        "columns": result.columns,
+        "rows": rows,
+        "row_count": rows.len(),
+        "truncated": result.truncated,
+    }))
 }
 
 /// A report with the filters given set.

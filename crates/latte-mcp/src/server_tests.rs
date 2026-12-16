@@ -83,7 +83,7 @@ fn an_assistant_invoices_a_customer() {
     let tools = server
         .handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))
         .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 19);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 20);
 
     assert_eq!(
         ok(&mut server, "company_info", json!({}))["currency"],
@@ -567,4 +567,56 @@ fn an_assistant_prints_an_invoice_and_a_report() {
     );
     assert!(is_error);
     assert!(text.contains("no column \"Colour\""), "{text}");
+}
+
+#[test]
+fn query_database_is_read_only_and_limits_rows() {
+    let file = company();
+    let mut server = Server::new(Some(file.0.clone()));
+
+    let res = ok(
+        &mut server,
+        "query_database",
+        json!({
+            "sql": "SELECT rootType, COUNT(*) AS n FROM Account GROUP BY rootType ORDER BY rootType"
+        }),
+    );
+    assert_eq!(res["columns"], json!(["rootType", "n"]));
+    assert!(res["row_count"].as_u64().unwrap() > 0);
+    assert_eq!(res["truncated"], false);
+
+    let pragma = ok(
+        &mut server,
+        "query_database",
+        json!({ "sql": "PRAGMA table_info('Account')" }),
+    );
+    assert!(pragma["row_count"].as_u64().unwrap() > 0);
+
+    let limited = ok(
+        &mut server,
+        "query_database",
+        json!({ "sql": "SELECT name FROM Account ORDER BY name", "limit": 2 }),
+    );
+    assert_eq!(limited["row_count"], 2);
+    assert_eq!(limited["truncated"], true);
+
+    for bad_sql in [
+        "DELETE FROM Account",
+        "UPDATE Account SET name = 'X'",
+        "INSERT INTO Party (name) VALUES ('Evil')",
+        "DROP TABLE Account",
+        "PRAGMA query_only = OFF",
+        "SELECT 1; DROP TABLE Account",
+    ] {
+        let (_, is_error) = call(&mut server, "query_database", json!({ "sql": bad_sql }));
+        assert!(is_error, "expected read-only rejection for: {bad_sql}");
+    }
+
+    // Verify normal writes still work after query_database restores query_only.
+    let created = ok(
+        &mut server,
+        "create_document",
+        json!({ "type": "Party", "values": { "name": "SQL Check Party", "role": "Customer" } }),
+    );
+    assert_eq!(created["name"], "SQL Check Party");
 }
