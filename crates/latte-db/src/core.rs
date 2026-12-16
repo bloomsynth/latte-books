@@ -615,15 +615,19 @@ impl DatabaseCore {
             return Err(Error::Value("SQL query is empty".into()));
         }
         if !is_allowed_read_only_sql(sql) {
-            return Err(Error::Value("only read-only SQL queries are allowed".into()));
+            return Err(Error::Value(
+                "only read-only SQL queries are allowed".into(),
+            ));
         }
         let max_rows = max_rows.max(1);
         let _guard = QueryOnlyGuard::enter(&self.conn)?;
         let mut statement = self.conn.prepare(sql)?;
         if !statement.readonly() {
-            return Err(Error::Value("only read-only SQL queries are allowed".into()));
+            return Err(Error::Value(
+                "only read-only SQL queries are allowed".into(),
+            ));
         }
-        let columns: Vec<String> = statement.column_names().into_iter().map(str::to_owned).collect();
+        let columns: Vec<String> = statement.column_names().map(str::to_owned).collect();
         let mut cursor = statement.query([])?;
         let mut rows = Vec::new();
         let mut truncated = false;

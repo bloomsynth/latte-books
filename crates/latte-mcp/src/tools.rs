@@ -717,7 +717,10 @@ fn query_database(fyo: &Fyo, args: &Value) -> Outcome {
         .and_then(Value::as_u64)
         .unwrap_or(100)
         .clamp(1, 1000) as usize;
-    let result = fyo.db.query_read_only(sql, limit).map_err(|e| e.to_string())?;
+    let result = fyo
+        .db
+        .query_read_only(sql, limit)
+        .map_err(|e| e.to_string())?;
     let rows: Vec<Value> = result
         .rows
         .iter()
