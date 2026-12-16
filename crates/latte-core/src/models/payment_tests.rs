@@ -474,3 +474,15 @@ fn an_invoice_set_to_make_its_payment_pays_itself_on_submit() {
         ]
     );
 }
+
+#[test]
+fn a_payment_made_by_hand_takes_its_invoices_type() {
+    let mut fyo = payments();
+    submitted_invoice(&mut fyo, 3.0);
+
+    let mut payment = payment_for(&mut fyo, &["SINV-1001"], None);
+    payment.sync(&mut fyo).unwrap();
+    assert_eq!(payment.get("referenceType"), Some(&text("SalesInvoice")));
+    let saved = fyo.get_value("Payment", payment.name(), "referenceType");
+    assert_eq!(saved, Some(text("SalesInvoice")));
+}
