@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use crate::fyo::model::types::Model;
 use crate::models::base_models::{
-    account, accounting_ledger_entry, address, coupon_code, invoice_item, item, journal_entry,
-    journal_entry_account, lead, loyalty, party, payment, payment_for, pricing_rule,
+    account, accounting_ledger_entry, address, coupon_code, defaults, invoice_item, item,
+    journal_entry, journal_entry_account, lead, loyalty, party, payment, payment_for, pricing_rule,
     print_template, purchase_invoice, sales_invoice, sales_quote, tax_summary,
 };
 use crate::models::inventory::{
@@ -25,7 +25,7 @@ use crate::models::inventory::{
 
 /// `models`, to pass to [`Fyo::register_models`](crate::Fyo::register_models).
 pub fn models() -> HashMap<String, Arc<dyn Model>> {
-    let models: [(&str, Arc<dyn Model>); 33] = [
+    let models: [(&str, Arc<dyn Model>); 34] = [
         ("Account", Arc::new(account::Account)),
         ("Address", Arc::new(address::Address)),
         (
@@ -33,6 +33,7 @@ pub fn models() -> HashMap<String, Arc<dyn Model>> {
             Arc::new(coupon_code::AppliedCouponCodes),
         ),
         ("CouponCode", Arc::new(coupon_code::CouponCode)),
+        ("Defaults", Arc::new(defaults::Defaults)),
         (
             "AccountingLedgerEntry",
             Arc::new(accounting_ledger_entry::AccountingLedgerEntry),
