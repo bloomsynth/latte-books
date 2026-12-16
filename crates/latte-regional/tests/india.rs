@@ -1244,7 +1244,8 @@ fn setting_up_an_indian_company_makes_what_books_makes() {
     assert_eq!(count(&fyo, "UOM"), 6);
     assert_eq!(count(&fyo, "PaymentMethod"), 3);
     assert_eq!(count(&fyo, "PatchRun"), 9);
-    assert_eq!(count(&fyo, "NumberSeries"), 9);
+    // Books' 9, and Latte's RCPT- for payments received.
+    assert_eq!(count(&fyo, "NumberSeries"), 10);
     assert_eq!(count(&fyo, "Location"), 1);
 
     let text = |value: &str| Some(text(value));
@@ -1274,6 +1275,14 @@ fn setting_up_an_indian_company_makes_what_books_makes() {
     assert_eq!(
         setting(&fyo, "Defaults", "salesInvoiceNumberSeries"),
         text("SINV-")
+    );
+    assert_eq!(
+        setting(&fyo, "Defaults", "paymentNumberSeries"),
+        text("PAY-")
+    );
+    assert_eq!(
+        setting(&fyo, "Defaults", "receiptNumberSeries"),
+        text("RCPT-")
     );
     assert_eq!(
         setting(&fyo, "InventorySettings", "stockInHand"),

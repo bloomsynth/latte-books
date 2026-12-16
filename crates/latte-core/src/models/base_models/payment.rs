@@ -32,10 +32,13 @@
 // - Changing the amount of a refund for a return takes it off the return's outstanding
 //   amount, which is negative. Books adds it instead, so the return and the party are
 //   left owing twice the refund.
-//
 // - A payment takes its type of invoice (`referenceType`) from its first row. Books keeps it
 //   only when Make Payment sets it, so a payment made from Sales or Purchase Payments, or
 //   from an assistant, is left without one and shows in neither of those lists.
+//
+// Latte's own:
+// - A payment received takes the Receipt Number Series (Defaults), when it is set; one made
+//   keeps the Payment Number Series. Books has one series for both.
 //
 // Not ported yet, as the UI needs them: `filters`, `getActions` and
 // `getListViewSettings`.
@@ -53,8 +56,8 @@ use crate::fyo::model::types::{DocContext, Formula, FormulaValue, Model};
 use crate::models::base_models::invoice::{TaxItem, get_tax_items};
 use crate::models::base_models::party;
 use crate::models::helpers::{
-    get_number_series, linked_value, money, money_or_zero, one_of, query, single_is_truthy,
-    single_text, text,
+    get_number_series, linked_value, money, money_or_zero, one_of, payment_number_series, query,
+    single_is_truthy, single_text, text,
 };
 use crate::models::transactional::ledger_posting::LedgerPosting;
 use crate::models::transactional::{self, Transactional};
@@ -402,6 +405,33 @@ fn formulas() -> Vec<Formula> {
             formula: |ctx, _| Ok(Some(get_tax_summary(ctx.doc, ctx.fyo)?.into())),
         },
     ]
+}
+
+/// A new payment's series follows its type: a payment received takes the Receipt Number
+/// Series, one made the Payment Number Series. Only while it has no number, and only from
+/// one of those two, so a series picked by hand is kept. The type is often known only
+/// once the party or an invoice is picked, after the series was filled in.
+fn update_number_series_on_type(doc: &mut Doc, fyo: &Fyo) {
+    if !doc.not_inserted() {
+        return;
+    }
+    let payment_type = text(doc, "paymentType");
+    let Some(series) = payment_number_series(payment_type, fyo) else {
+        return;
+    };
+    let other_type = if payment_type == Some("Receive") {
+        "Pay"
+    } else {
+        "Receive"
+    };
+    let other = payment_number_series(Some(other_type), fyo);
+    let current = text(doc, "numberSeries").unwrap_or_default();
+    if current == series {
+        return;
+    }
+    if current.is_empty() || other.as_deref() == Some(current) {
+        doc.set_value("numberSeries", DocValue::Text(series));
+    }
 }
 
 /// `updateAmountOnReferenceUpdate`.
@@ -794,11 +824,13 @@ impl Model for Payment {
         match changed {
             Some("for") => {
                 update_amount_on_reference_update(doc, fyo)?;
-                update_details_on_reference_update(doc, fyo)
+                update_details_on_reference_update(doc, fyo)?;
             }
-            Some("amount") => update_reference_on_amount_update(doc, fyo),
-            _ => Ok(()),
+            Some("amount") => update_reference_on_amount_update(doc, fyo)?,
+            _ => {}
         }
+        update_number_series_on_type(doc, fyo);
+        Ok(())
     }
 
     fn validate(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {
@@ -818,6 +850,9 @@ impl Model for Payment {
     /// `beforeSync`: with partial payments off, a payment must settle all that is
     /// outstanding, write-off or not.
     fn before_sync(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {
+        // A payment made with its type already given, as an assistant or an import makes
+        // one, is never changed after its series was filled in.
+        update_number_series_on_type(doc, fyo);
         if is_truthy(doc.get("cancelled"))
             || doc.table("for").is_empty()
             || single_is_truthy(fyo, "AccountingSettings", "enablePartialPayment")

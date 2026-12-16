@@ -103,3 +103,11 @@ pub(crate) const APP: &[Source] = schemas![
     "app/FetchFromERPNextQueue.json",
     "app/IntegrationErrorLog.json",
 ];
+
+/// Latte's own additions to the app's schemas, laid over them before a country's, as a
+/// regional schema is. A Single's new fields are new rows in `SingleValue`, which Books
+/// ignores, so a file stays one Books can open.
+pub(crate) const LATTE_APP: &[Source] = &[(
+    "latte/app/Defaults.json",
+    include_str!("../schemas/Defaults.json"),
+)];

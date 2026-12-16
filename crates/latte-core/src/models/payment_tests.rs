@@ -486,3 +486,93 @@ fn a_payment_made_by_hand_takes_its_invoices_type() {
     let saved = fyo.get_value("Payment", payment.name(), "referenceType");
     assert_eq!(saved, Some(text("SalesInvoice")));
 }
+
+/// The payments test company, with payments received set to take RCPT-.
+fn payments_with_receipts() -> Fyo {
+    let mut fyo = payments();
+    fyo.db
+        .update("Defaults", &map([("receiptNumberSeries", text("RCPT-"))]))
+        .unwrap();
+    fyo
+}
+
+#[test]
+fn payments_received_take_the_receipt_number_series_and_payments_made_keep_theirs() {
+    let mut fyo = payments_with_receipts();
+    let invoice = submitted_invoice(&mut fyo, 3.0);
+    let mut receipt = get_payment(&invoice, &fyo).unwrap().unwrap();
+    receipt.sync(&mut fyo).unwrap();
+    assert_eq!(receipt.name(), Some("RCPT-1001"));
+
+    let mut bill = invoice_for_parts(&mut fyo);
+    bill.submit(&mut fyo).unwrap();
+    let mut payment = get_payment(&bill, &fyo).unwrap().unwrap();
+    payment.sync(&mut fyo).unwrap();
+    assert_eq!(payment.name(), Some("PAY-1001"));
+}
+
+#[test]
+fn a_payment_made_by_hand_takes_the_receipt_series_once_its_party_is_picked() {
+    let mut fyo = payments_with_receipts();
+    submitted_invoice(&mut fyo, 3.0);
+
+    let mut payment = fyo.get_new_doc("Payment", DocValueMap::new()).unwrap();
+    assert_eq!(payment.get("numberSeries"), Some(&text("PAY-")));
+    payment.set(&mut fyo, "party", text("Acme")).unwrap();
+    assert_eq!(payment.get("paymentType"), Some(&text("Receive")));
+    assert_eq!(payment.get("numberSeries"), Some(&text("RCPT-")));
+
+    add_rows(&mut fyo, &mut payment, &["SINV-1001"]);
+    payment.sync(&mut fyo).unwrap();
+    assert_eq!(payment.name(), Some("RCPT-1001"));
+}
+
+#[test]
+fn a_payment_made_with_its_type_given_takes_the_receipt_series() {
+    let mut fyo = payments_with_receipts();
+    submitted_invoice(&mut fyo, 3.0);
+
+    // As an assistant makes one: every value at once, the series left to its default.
+    let row = map([
+        ("referenceType", text("SalesInvoice")),
+        ("referenceName", text("SINV-1001")),
+        ("amount", text("354")),
+    ]);
+    let values = map([
+        ("party", text("Acme")),
+        ("paymentType", text("Receive")),
+        ("account", text("Debtors")),
+        ("paymentAccount", text("Cash")),
+        ("paymentMethod", text("Cash")),
+        ("amount", text("354")),
+        ("for", DocValue::Table(vec![row])),
+    ]);
+    let mut payment = fyo.get_new_doc("Payment", values).unwrap();
+    payment.sync(&mut fyo).unwrap();
+    assert_eq!(payment.name(), Some("RCPT-1001"));
+}
+
+#[test]
+fn a_series_picked_by_hand_is_kept() {
+    let mut fyo = payments_with_receipts();
+    submitted_invoice(&mut fyo, 3.0);
+
+    let mut payment = payment_for(&mut fyo, &[], None);
+    payment.set(&mut fyo, "numberSeries", text("ADV-")).unwrap();
+    add_rows(&mut fyo, &mut payment, &["SINV-1001"]);
+    payment.sync(&mut fyo).unwrap();
+    assert_eq!(payment.name(), Some("ADV-1001"));
+}
+
+/// A saved purchase invoice for 2 Widgets from Parts Co.
+fn invoice_for_parts(fyo: &mut Fyo) -> Doc {
+    let mut doc = invoice(
+        fyo,
+        "PurchaseInvoice",
+        "Parts Co",
+        DocValueMap::new(),
+        &[(2.0, DocValueMap::new())],
+    );
+    doc.sync(fyo).unwrap();
+    doc
+}
