@@ -675,8 +675,16 @@ fn create_default_number_series(fyo: &mut Fyo) -> Result<(), Error> {
         }
         set_single(fyo, "Defaults", key, text(&prefix))?;
     }
+
+    // Latte's own: payments received get their own series, so receipt numbers run on
+    // without the payments made in between.
+    create_number_series(RECEIPT_SERIES, "Payment", DEFAULT_SERIES_START, fyo)?;
+    set_single(fyo, "Defaults", "receiptNumberSeries", text(RECEIPT_SERIES))?;
     Ok(())
 }
+
+/// The series a new company's payments received take.
+const RECEIPT_SERIES: &str = "RCPT-";
 
 /// `updateInventorySettings`: the stock accounts and the Stores location. Books also sets a
 /// valuation method, which InventorySettings has no field for, so it isn't saved.

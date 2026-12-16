@@ -1,0 +1,14 @@
+{
+  "name": "Defaults",
+  "fields": [
+    {
+      "fieldname": "receiptNumberSeries",
+      "label": "Receipt Number Series",
+      "fieldtype": "Link",
+      "target": "NumberSeries",
+      "create": true,
+      "description": "For payments received. Left empty, they take the Payment Number Series.",
+      "section": "Number Series"
+    }
+  ]
+}

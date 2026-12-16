@@ -240,6 +240,8 @@ fn regional(country_code: &str) -> RegionalSchemas {
 fn get_app_schemas(country_code: &str) -> Result<StubMap, Error> {
     let regional = regional(country_code);
     let app_schema_map = get_map_from_list(sources::APP)?;
+    let latte_app_schema_map = get_map_from_list(sources::LATTE_APP)?;
+    let app_schema_map = get_regional_combined_schemas(app_schema_map, latte_app_schema_map);
     let regional_schema_map = get_map_from_list(regional.books)?;
     let combined_schemas = get_regional_combined_schemas(app_schema_map, regional_schema_map);
     let latte_schema_map = get_map_from_list(regional.latte)?;

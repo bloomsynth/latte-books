@@ -43,6 +43,18 @@ pub fn get_number_series(schema_name: &str, fyo: &Fyo) -> Option<String> {
     }
 }
 
+/// The series a new payment of `payment_type` takes: the Receipt Number Series for one
+/// received, when it is set, otherwise the Payment Number Series. Not in Books, where
+/// payments made and received share one.
+pub fn payment_number_series(payment_type: Option<&str>, fyo: &Fyo) -> Option<String> {
+    if payment_type == Some("Receive")
+        && let Some(series) = single_text(fyo, "Defaults", "receiptNumberSeries")
+    {
+        return Some(series);
+    }
+    get_number_series("Payment", fyo)
+}
+
 /// `doc[fieldname]` as text, if it is text.
 pub fn text<'a>(doc: &'a Doc, fieldname: &str) -> Option<&'a str> {
     match doc.get(fieldname) {
