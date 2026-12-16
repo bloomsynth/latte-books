@@ -198,6 +198,8 @@ pub fn sidebar(fyo: &Fyo) -> Vec<SidebarGroup> {
             "Journal Entry",
             Route::list("JournalEntry", "Journal Entry", None),
         ),
+        // Every payment, those for no invoice too, which Sales and Purchase Payments leave out.
+        item("Payments", Route::list("Payment", "Payments", None)),
         item("Party", Route::list("Party", "Party", Some("Party"))),
         item("Items", Route::list("Item", "Items", Some("Items"))),
     ];
@@ -319,6 +321,7 @@ mod tests {
             items(&groups, "Common"),
             [
                 "Journal Entry",
+                "Payments",
                 "Party",
                 "Items",
                 "Chart of Accounts",
