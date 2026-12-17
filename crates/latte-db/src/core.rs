@@ -216,6 +216,40 @@ pub struct DatabaseCore {
 /// A schema, a document name and a fieldname.
 pub(crate) type ValueKey = (String, String, String);
 
+/// Result of a read-only SQL query.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SqlQueryResult {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<RawValue>>,
+    pub truncated: bool,
+}
+
+struct QueryOnlyGuard<'a> {
+    conn: &'a Connection,
+    restore: bool,
+}
+
+impl<'a> QueryOnlyGuard<'a> {
+    fn enter(conn: &'a Connection) -> Result<Self, Error> {
+        let was_query_only: i64 = conn.query_row("PRAGMA query_only", [], |row| row.get(0))?;
+        if was_query_only == 0 {
+            conn.pragma_update(None, "query_only", "ON")?;
+        }
+        Ok(Self {
+            conn,
+            restore: was_query_only == 0,
+        })
+    }
+}
+
+impl Drop for QueryOnlyGuard<'_> {
+    fn drop(&mut self) {
+        if self.restore {
+            let _ = self.conn.pragma_update(None, "query_only", "OFF");
+        }
+    }
+}
+
 impl DatabaseCore {
     pub fn new(conn: Connection, schema_map: SchemaMap) -> Self {
         // Formulas and saves run the same few queries over and over.
@@ -571,6 +605,93 @@ impl DatabaseCore {
             out.push(map);
         }
         Ok(out)
+    }
+
+    /// Runs a single read-only SQL statement (such as `SELECT` or `WITH ... SELECT`) and
+    /// returns up to `max_rows` rows.
+    pub fn query_read_only(&self, sql: &str, max_rows: usize) -> Result<SqlQueryResult, Error> {
+        let sql = sql.trim();
+        if sql.is_empty() {
+            return Err(Error::Value("SQL query is empty".into()));
+        }
+        if !is_allowed_read_only_sql(sql) {
+            return Err(Error::Value(
+                "only read-only SQL queries are allowed".into(),
+            ));
+        }
+        let max_rows = max_rows.max(1);
+        let _guard = QueryOnlyGuard::enter(&self.conn)?;
+        let mut statement = self.conn.prepare(sql)?;
+        if !statement.readonly() {
+            return Err(Error::Value(
+                "only read-only SQL queries are allowed".into(),
+            ));
+        }
+        let columns: Vec<String> = statement.column_names().map(str::to_owned).collect();
+        let mut cursor = statement.query([])?;
+        let mut rows = Vec::new();
+        let mut truncated = false;
+        while let Some(row) = cursor.next()? {
+            if rows.len() >= max_rows {
+                truncated = true;
+                break;
+            }
+            let mut values = Vec::with_capacity(columns.len());
+            for i in 0..columns.len() {
+                values.push(RawValue::from_sql(row.get_ref(i)?));
+            }
+            rows.push(values);
+        }
+        Ok(SqlQueryResult {
+            columns,
+            rows,
+            truncated,
+        })
+    }
+}
+
+fn is_allowed_read_only_sql(sql: &str) -> bool {
+    let mut rest = sql.trim_start();
+    loop {
+        if let Some(after) = rest.strip_prefix("--") {
+            rest = after
+                .split_once('\n')
+                .map_or("", |(_, tail)| tail)
+                .trim_start();
+        } else if let Some(after) = rest.strip_prefix("/*") {
+            let Some((_, tail)) = after.split_once("*/") else {
+                return false;
+            };
+            rest = tail.trim_start();
+        } else {
+            break;
+        }
+    }
+    let keyword_end = rest
+        .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .unwrap_or(rest.len());
+    let keyword = rest[..keyword_end].to_ascii_uppercase();
+    match keyword.as_str() {
+        "SELECT" | "WITH" | "EXPLAIN" | "VALUES" => true,
+        "PRAGMA" => {
+            let after = rest[keyword_end..].trim_start();
+            if after.contains('=') {
+                return false;
+            }
+            let name_end = after
+                .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .unwrap_or(after.len());
+            matches!(
+                after[..name_end].to_ascii_lowercase().as_str(),
+                "table_info"
+                    | "table_xinfo"
+                    | "table_list"
+                    | "index_list"
+                    | "index_info"
+                    | "foreign_key_list"
+            )
+        }
+        _ => false,
     }
 }
 
