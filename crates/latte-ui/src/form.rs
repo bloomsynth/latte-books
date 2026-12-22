@@ -2486,6 +2486,30 @@ impl FormPage {
         }
     }
 
+    /// Save, asking first when the country warns of the change (`alteration_warning`),
+    /// such as an invoice of a month whose GST return was due. Not in Books.
+    fn ask_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_typed(window, cx);
+        let warn = {
+            let s = self.session.borrow();
+            self.alteration_warning_in(&s).is_some()
+        };
+        if warn {
+            self.pending = Some(Pending::Sync);
+            cx.notify();
+        } else {
+            self.save(window, cx);
+        }
+    }
+
+    /// The country's warning of the change made to a submitted document, if any.
+    fn alteration_warning_in(&self, s: &crate::session::Session) -> Option<String> {
+        if !self.doc.is_editable_submitted() {
+            return None;
+        }
+        s.fyo.region().alteration_warning(&s.fyo, &self.doc)
+    }
+
     /// `commonDocSubmit`: a Sales Invoice with inventory on first says which items are
     /// short, then Submit is asked.
     fn ask_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -3201,7 +3225,7 @@ impl FormPage {
                     .label(t("Save"))
                     .focusable()
                     .tooltip(key_hint(t("Save"), &[PMOD, "S"]))
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_save(window, cx)))
                     .into_any_element(),
             );
         } else if doc.can_submit() {
@@ -3434,11 +3458,14 @@ impl FormPage {
         let (title, detail, kind) = {
             let s = self.session.borrow();
             match &pending {
-                Pending::Sync => (
-                    format!("Save {label}?"),
-                    form_view::sync_message(&s.formatter, &self.doc),
-                    DialogKind::Info,
-                ),
+                Pending::Sync => match self.alteration_warning_in(&s) {
+                    Some(warning) => (format!("Save {label}?"), warning, DialogKind::Warning),
+                    None => (
+                        format!("Save {label}?"),
+                        form_view::sync_message(&s.formatter, &self.doc),
+                        DialogKind::Info,
+                    ),
+                },
                 Pending::Submit => (
                     format!("Submit {label}?"),
                     form_view::submit_message(&s.fyo, &s.formatter, &self.doc),
@@ -4546,7 +4573,7 @@ impl FormPage {
                     .primary()
                     .label(t("Save"))
                     .tooltip(key_hint(t("Save"), &[PMOD, "S"]))
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_save(window, cx))),
             )
         } else if doc.can_submit() {
             Some(

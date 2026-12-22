@@ -119,7 +119,7 @@ pub fn list() -> Value {
         ),
         tool(
             "update_document",
-            "Changes a draft, a submitted journal entry (saving re-posts it to the accounts, so check the change with the person first), or settings such as AccountingSettings (no name). A table given replaces the table's rows. Returns the document.",
+            "Changes a draft, a submitted journal entry or sales or purchase invoice (saving re-posts it to the accounts, so check the change with the person first), or settings such as AccountingSettings (no name). A submitted invoice with returns, loyalty points, coupons or pricing rules can have only its notes changed; one already shipped or received can't have its items or quantities changed, and one with payments can't change party, account or currency. If a paid invoice's new total is less than paid, the rest stays with the payment as an advance. A table given replaces the table's rows. Returns the document, and a warning if its month's GST return was already due.",
             false,
             json!({ "type": doc_type, "name": name, "values": values }),
             &["type", "values"]
@@ -621,18 +621,27 @@ fn create(fyo: &mut Fyo, type_name: &str, values: Option<&Value>) -> Outcome {
         .get_new_doc(&schema.name, DocValueMap::new())
         .map_err(|e| e.to_string())?;
     set_values(fyo, &mut doc, values)?;
+    let warning = doc
+        .is_editable_submitted()
+        .then(|| fyo.region().alteration_warning(fyo, &doc))
+        .flatten();
     doc.sync(fyo).map_err(|e| e.to_string())?;
-    pretty(&doc_json(&doc))
+    let document = pretty(&doc_json(&doc))?;
+    Ok(match warning {
+        Some(warning) => format!("{document}\n\nWarning: {warning}"),
+        None => document,
+    })
 }
 
 fn update(fyo: &mut Fyo, type_name: &str, name: Option<&str>, values: Option<&Value>) -> Outcome {
     let schema = schema(fyo, type_name)?;
     let mut doc = load(fyo, &schema, name)?;
     // The app's rule: drafts, and submitted documents that can be altered (journal
-    // entries), which are re-posted when saved.
+    // entries and invoices), which are re-posted when saved.
     if !doc.can_edit() {
         return Err(format!(
-            "{} is {}; only drafts and submitted journal entries can be changed",
+            "{} is {}; only drafts, submitted journal entries and submitted invoices can be \
+             changed",
             doc_label(&doc),
             if doc.is_cancelled() {
                 "cancelled"
@@ -642,8 +651,16 @@ fn update(fyo: &mut Fyo, type_name: &str, name: Option<&str>, values: Option<&Va
         ));
     }
     set_values(fyo, &mut doc, values)?;
+    let warning = doc
+        .is_editable_submitted()
+        .then(|| fyo.region().alteration_warning(fyo, &doc))
+        .flatten();
     doc.sync(fyo).map_err(|e| e.to_string())?;
-    pretty(&doc_json(&doc))
+    let document = pretty(&doc_json(&doc))?;
+    Ok(match warning {
+        Some(warning) => format!("{document}\n\nWarning: {warning}"),
+        None => document,
+    })
 }
 
 fn filter_kind(kind: &FilterKind) -> Value {

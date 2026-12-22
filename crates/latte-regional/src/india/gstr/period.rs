@@ -214,6 +214,15 @@ const QRMP_22ND: [&str; 15] = [
     "22", "23", "24", "25", "26", "27", "29", "30", "31", "32", "33", "34", "35", "36", "37",
 ];
 
+/// The period a day is in, and its financial year: its month, or its quarter in QRMP.
+pub fn containing(filing: Filing, day: Date) -> (i16, Period) {
+    let period = match filing {
+        Filing::Monthly => Period::Month(day.month()),
+        Filing::Quarterly => Period::Quarter(quarter_of(day.month())),
+    };
+    (fiscal_year_of(day), period)
+}
+
 /// The latest period that has ended by `today`, and its financial year: last month, or last
 /// quarter in QRMP. It is the return due next.
 pub fn last_ended(filing: Filing, today: Date) -> (i16, Period) {
@@ -294,6 +303,18 @@ mod tests {
         }
         assert_eq!(Period::parse("13"), None);
         assert_eq!(Period::parse("Q5"), None);
+    }
+
+    #[test]
+    fn a_day_is_in_its_month_or_its_quarter() {
+        let day = date(2027, 2, 14);
+        assert_eq!(containing(Filing::Monthly, day), (2026, Period::Month(2)));
+        assert_eq!(
+            containing(Filing::Quarterly, day),
+            (2026, Period::Quarter(4))
+        );
+        let (year, period) = containing(Filing::Monthly, date(2026, 11, 30));
+        assert_eq!(period.gstr1_due_date(year), Some(date(2026, 12, 11)));
     }
 
     #[test]

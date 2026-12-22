@@ -49,6 +49,12 @@ pub trait Region: Send + Sync {
         Ok(())
     }
 
+    /// A warning to show before a change to a submitted document is saved, such as India's
+    /// that the GST return of the invoice's month may already be filed. Latte's own.
+    fn alteration_warning(&self, _fyo: &Fyo, _doc: &Doc) -> Option<String> {
+        None
+    }
+
     /// The country's own reports, such as India's GST returns, and when a company has them.
     fn reports(&self) -> Option<RegionReports> {
         None

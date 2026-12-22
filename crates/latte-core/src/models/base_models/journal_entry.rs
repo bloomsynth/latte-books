@@ -7,7 +7,7 @@
 // `getListViewSettings`.
 
 use jiff::Timestamp;
-use latte_db::DocValue;
+use latte_db::{DocValue, DocValueMap};
 
 use crate::Error;
 use crate::fyo::Fyo;
@@ -85,7 +85,12 @@ impl Model for JournalEntry {
         true
     }
 
-    fn after_submitted_sync(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {
+    fn after_submitted_sync(
+        &self,
+        doc: &mut Doc,
+        _previous: &DocValueMap,
+        fyo: &mut Fyo,
+    ) -> Result<(), Error> {
         transactional::repost(self, doc, fyo)
     }
 
