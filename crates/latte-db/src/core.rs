@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use indexmap::IndexMap;
 use latte_schema::{FieldType, Schema, SchemaMap};
-use rusqlite::types::{ToSqlOutput, Value, ValueRef};
+use rusqlite::types::{Assign, ValueRef};
 use rusqlite::{Connection, ToSql};
 
 use crate::{DocValue, DocValueMap, Error};
@@ -42,13 +42,13 @@ impl RawValue {
 }
 
 impl ToSql for RawValue {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match self {
-            Self::Null => ToSqlOutput::Owned(Value::Null),
-            Self::Integer(i) => ToSqlOutput::Owned(Value::Integer(*i)),
-            Self::Real(r) => ToSqlOutput::Owned(Value::Real(*r)),
-            Self::Text(t) => ToSqlOutput::Borrowed(ValueRef::Text(t.as_bytes())),
-        })
+    fn to_sql(&self, a: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Self::Null => a.assign_null(),
+            Self::Integer(i) => a.assign_int(*i),
+            Self::Real(r) => a.assign_real(*r),
+            Self::Text(t) => a.assign_transient_text(t.as_str()),
+        }
     }
 }
 
@@ -101,14 +101,14 @@ impl From<i64> for FilterValue {
 }
 
 impl ToSql for FilterValue {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Owned(match self {
-            Self::Null => Value::Null,
-            Self::Bool(b) => Value::Integer(*b as i64),
-            Self::Number(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Value::Integer(*n as i64),
-            Self::Number(n) => Value::Real(*n),
-            Self::Text(t) => Value::Text(t.clone()),
-        }))
+    fn to_sql(&self, a: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Self::Null => a.assign_null(),
+            Self::Bool(b) => a.assign_int(*b as i64),
+            Self::Number(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => a.assign_int(*n as i64),
+            Self::Number(n) => a.assign_real(*n),
+            Self::Text(t) => a.assign_transient_text(t.as_str()),
+        }
     }
 }
 

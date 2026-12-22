@@ -222,7 +222,7 @@ pub fn is_link_validation_error(error: &Error) -> bool {
     match error {
         Error::Db(latte_db::Error::Sqlite(rusqlite::Error::SqliteFailure(e, message))) => {
             e.code == rusqlite::ErrorCode::ConstraintViolation
-                && (e.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY
+                && (e.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY
                     || message
                         .as_deref()
                         .is_some_and(|m| m.contains("FOREIGN KEY")))
