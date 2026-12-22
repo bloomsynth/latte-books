@@ -193,8 +193,8 @@ once and stays for every company.
   as services bought from abroad, post the GST you owe and the credit you claim, and
   print a self-invoice
 - **Edit history:** every change to a record is kept, with who made it, when and what it
-  was before, for India's audit trail rule. Submitted journal entries can be altered, as
-  in Tally
+  was before, for India's audit trail rule. Submitted journal entries and sales and
+  purchase invoices can be altered, as in Tally, and are posted again when saved
 - **Charts of accounts** for 12 countries, and a standard one for the rest
 - **Print to PDF** with templates you can edit, rendered by [Typst](https://typst.app/)
 - **Import from Tally:** ledgers, parties, items, opening balances, open bills, stock

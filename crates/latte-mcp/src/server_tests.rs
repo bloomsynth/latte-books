@@ -158,7 +158,7 @@ fn an_assistant_invoices_a_customer() {
     );
     assert!(ledger.contains("Debtors"), "{ledger}");
 
-    // What a person couldn't do, an assistant can't either.
+    // A submitted invoice can be altered, as a person can in the form.
     let (text, is_error) = call(
         &mut server,
         "update_document",
@@ -168,11 +168,8 @@ fn an_assistant_invoices_a_customer() {
             "values": { "terms": "Net 30" },
         }),
     );
-    assert!(is_error);
-    assert!(
-        text.contains("only drafts and submitted journal entries can be changed"),
-        "{text}"
-    );
+    assert!(!is_error, "{text}");
+    assert!(text.contains("Net 30"), "{text}");
     // The edit log says it was submitted, and by whom.
     let history = ok(
         &mut server,

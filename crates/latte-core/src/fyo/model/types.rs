@@ -125,9 +125,27 @@ pub trait Model: Send + Sync {
         false
     }
 
+    /// Before a submitted document that `can_edit_submitted` is saved, with its values as
+    /// they are in the file (`previous`): refuses a change that can't be made, and sets what
+    /// the change makes different, so it is saved with it. Runs in the save's transaction.
+    fn before_submitted_sync(
+        &self,
+        _doc: &mut Doc,
+        _previous: &DocValueMap,
+        _fyo: &mut Fyo,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// After a submitted document that `can_edit_submitted` is saved: replaces what it
-    /// posted with what it posts now. Runs with the save, which is undone if this fails.
-    fn after_submitted_sync(&self, _doc: &mut Doc, _fyo: &mut Fyo) -> Result<(), Error> {
+    /// posted with what it posts now. `previous` is as `before_submitted_sync` had it. Runs
+    /// with the save, which is undone if this fails.
+    fn after_submitted_sync(
+        &self,
+        _doc: &mut Doc,
+        _previous: &DocValueMap,
+        _fyo: &mut Fyo,
+    ) -> Result<(), Error> {
         Ok(())
     }
 

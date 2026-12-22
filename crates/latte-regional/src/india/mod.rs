@@ -65,6 +65,43 @@ impl Region for India {
         ]
     }
 
+    /// When a sales or purchase invoice's change to what it posts is saved after its
+    /// month's return was due (GSTR-1 for a sale, GSTR-3B for a purchase): the return may
+    /// be filed, and the change won't reach it.
+    fn alteration_warning(&self, fyo: &Fyo, doc: &Doc) -> Option<String> {
+        let sales = match doc.schema_name() {
+            "SalesInvoice" => true,
+            "PurchaseInvoice" => false,
+            _ => return None,
+        };
+        if !latte_core::models::base_models::invoice::changes_posting(doc, fyo) {
+            return None;
+        }
+        let gstin = gstr::Gstr::company_gstin(fyo).ok()?;
+        let day = match doc.get("date") {
+            Some(latte_db::DocValue::Date(date)) => latte_core::fyo::format::local_date(*date),
+            _ => return None,
+        };
+        let (year, period) = gstr::period::containing(gstr::Filing::of(fyo), day);
+        let (due, form) = if sales {
+            (period.gstr1_due_date(year)?, "GSTR-1")
+        } else {
+            (period.gstr3b_due_date(year, gstin.get(..2)?)?, "GSTR-3B")
+        };
+        let today = latte_core::fyo::format::local_date(jiff::Timestamp::now());
+        if today <= due {
+            return None;
+        }
+        Some(format!(
+            "{} is in {form} for {}, which was due on {}. If that return is filed, this \
+             change won't reach it: correct it on the GST portal, or with a credit or debit \
+             note.",
+            doc.name().unwrap_or_default(),
+            period.label(year),
+            due.strftime("%-d %B %Y"),
+        ))
+    }
+
     fn setup(&self, fyo: &mut Fyo) -> Result<(), Error> {
         setup::create_regional_records(fyo)
     }

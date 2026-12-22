@@ -1336,6 +1336,395 @@ fn update_party_outstanding(doc: &Doc, fyo: &mut Fyo) -> Result<(), Error> {
     party::update_outstanding_amount(&mut party, fyo)
 }
 
+// Altering a submitted invoice. Not in Books, where a submitted invoice is final: here it
+// can be changed and saved, as Tally lets a voucher be altered, and saving it posts it again.
+
+/// Fields that change nothing an invoice posts, or that Latte keeps up to date itself as
+/// payments, returns and shipments are made against it. A change to only these is saved as
+/// it is.
+const UNPOSTED_FIELDS: [&str; 15] = [
+    "name",
+    "created",
+    "createdBy",
+    "modified",
+    "modifiedBy",
+    "submitted",
+    "cancelled",
+    "terms",
+    "attachment",
+    "outstandingAmount",
+    "stockNotTransferred",
+    "isReturned",
+    "isFullyReturned",
+    "isSyncedWithErp",
+    "backReference",
+];
+
+/// A row's fields that change nothing an invoice posts.
+const UNPOSTED_ROW_FIELDS: [&str; 12] = [
+    "name",
+    "idx",
+    "parent",
+    "parentSchemaName",
+    "parentFieldname",
+    "created",
+    "createdBy",
+    "modified",
+    "modifiedBy",
+    "description",
+    "hsnCode",
+    "stockNotTransferred",
+];
+
+/// A row's fields that change what is shipped or received.
+const STOCK_ROW_FIELDS: [&str; 8] = [
+    "item",
+    "quantity",
+    "transferQuantity",
+    "unit",
+    "transferUnit",
+    "unitConversionFactor",
+    "batch",
+    "serialNumber",
+];
+
+/// Whether two values are the same, a missing one, null and empty text being alike.
+fn same_value(a: Option<&DocValue>, b: Option<&DocValue>) -> bool {
+    let empty = |v: &&DocValue| {
+        matches!(v, DocValue::Null) || matches!(v, DocValue::Text(t) if t.is_empty())
+    };
+    let a = a.filter(|v| !empty(v));
+    let b = b.filter(|v| !empty(v));
+    match (a, b) {
+        (Some(DocValue::Bool(a)), Some(DocValue::Number(b)))
+        | (Some(DocValue::Number(b)), Some(DocValue::Bool(a))) => (*b != 0.0) == *a,
+        (Some(DocValue::Bool(false)), None) | (None, Some(DocValue::Bool(false))) => true,
+        _ => a == b,
+    }
+}
+
+/// What changed of a submitted invoice from its values in the file (`previous`), less what
+/// posts nothing: fieldnames, and `table.fieldname` for rows, `table.*` when rows were
+/// added or removed.
+fn posting_changes(doc: &Doc, previous: &DocValueMap) -> Vec<String> {
+    let current = doc.get_valid_dict(false, true);
+    let mut changes = Vec::new();
+    let fieldnames: Vec<&String> = current
+        .keys()
+        .chain(previous.keys().filter(|k| !current.contains_key(*k)))
+        .collect();
+    for fieldname in fieldnames {
+        if UNPOSTED_FIELDS.contains(&fieldname.as_str()) {
+            continue;
+        }
+        let (now, before) = (current.get(fieldname), previous.get(fieldname));
+        let rows = |value: Option<&DocValue>| match value {
+            Some(DocValue::Table(rows)) => Some(rows.clone()),
+            _ => None,
+        };
+        match (rows(now), rows(before)) {
+            (None, None) => {
+                if !same_value(now, before) {
+                    changes.push(fieldname.clone());
+                }
+            }
+            (now, before) => {
+                let (now, before) = (now.unwrap_or_default(), before.unwrap_or_default());
+                if now.len() != before.len() {
+                    changes.push(format!("{fieldname}.*"));
+                }
+                for (row, old) in now.iter().zip(&before) {
+                    for key in row
+                        .keys()
+                        .chain(old.keys().filter(|k| !row.contains_key(*k)))
+                    {
+                        if UNPOSTED_ROW_FIELDS.contains(&key.as_str())
+                            || same_value(row.get(key), old.get(key))
+                        {
+                            continue;
+                        }
+                        let change = format!("{fieldname}.{key}");
+                        if !changes.contains(&change) {
+                            changes.push(change);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    changes
+}
+
+/// Whether a submitted invoice has changes, not saved yet, to what it posts. Latte's own.
+pub fn changes_posting(doc: &Doc, fyo: &Fyo) -> bool {
+    if !doc.is_editable_submitted() || !doc.dirty() {
+        return false;
+    }
+    let Some(name) = doc.name() else {
+        return false;
+    };
+    match fyo.db.get_doc(doc.schema_name(), name) {
+        Ok(previous) => !posting_changes(doc, &previous).is_empty(),
+        Err(_) => false,
+    }
+}
+
+/// A payment's share of a submitted invoice: the payment, its row, and the amount.
+struct Allocation {
+    payment: String,
+    row: String,
+    amount: Money,
+}
+
+/// The submitted payments against an invoice, newest first, with what each puts against it.
+fn allocations(doc: &Doc, fyo: &Fyo) -> Result<Vec<Allocation>, Error> {
+    let options = GetAllOptions {
+        fields: Some(["name", "parent", "amount"].map(str::to_owned).to_vec()),
+        filters: QueryFilter::from([
+            ("referenceType".to_owned(), Filter::from(doc.schema_name())),
+            (
+                "referenceName".to_owned(),
+                Filter::from(doc.name().unwrap_or_default()),
+            ),
+        ]),
+        ..GetAllOptions::default()
+    };
+    let mut found = Vec::new();
+    for row in fyo.db.get_all_docs("PaymentFor", &options)? {
+        let (Some(payment), Some(row_name)) = (map_text(&row, "parent"), map_text(&row, "name"))
+        else {
+            continue;
+        };
+        let submitted = is_truthy(
+            fyo.get_value("Payment", Some(&payment), "submitted")
+                .as_ref(),
+        );
+        let cancelled = is_truthy(
+            fyo.get_value("Payment", Some(&payment), "cancelled")
+                .as_ref(),
+        );
+        if !submitted || cancelled {
+            continue;
+        }
+        let amount = match row.get("amount") {
+            Some(DocValue::Money(amount)) => amount.clone(),
+            _ => fyo.pesa().zero(),
+        };
+        let date = match fyo.get_value("Payment", Some(&payment), "date") {
+            Some(DocValue::Date(date)) => Some(date),
+            _ => None,
+        };
+        found.push((
+            date,
+            Allocation {
+                payment,
+                row: row_name,
+                amount,
+            },
+        ));
+    }
+    found.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| y.payment.cmp(&x.payment)));
+    Ok(found
+        .into_iter()
+        .map(|(_, allocation)| allocation)
+        .collect())
+}
+
+/// Names of the submitted returns of an invoice.
+fn submitted_return_names(doc: &Doc, fyo: &Fyo) -> Result<Vec<String>, Error> {
+    let options = GetAllOptions {
+        fields: Some(vec!["name".to_owned()]),
+        filters: QueryFilter::from([
+            (
+                "returnAgainst".to_owned(),
+                Filter::from(doc.name().unwrap_or_default()),
+            ),
+            ("submitted".to_owned(), Filter::from(true)),
+            ("cancelled".to_owned(), Filter::from(false)),
+        ]),
+        ..GetAllOptions::default()
+    };
+    Ok(fyo
+        .db
+        .get_all_docs(doc.schema_name(), &options)?
+        .iter()
+        .filter_map(|row| map_text(row, "name"))
+        .collect())
+}
+
+/// Refuses a change to a submitted invoice that can't be posted again safely, and sets
+/// what is still to ship or receive and what is owed, to be saved with the change.
+fn before_alteration(doc: &mut Doc, previous: &DocValueMap, fyo: &mut Fyo) -> Result<(), Error> {
+    let changes = posting_changes(doc, previous);
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let name = doc.name().unwrap_or_default().to_owned();
+    let refuse = |why: String| {
+        Err(Error::Validation(format!(
+            "{why} Only its notes can be changed; to change more, cancel it and make it again."
+        )))
+    };
+
+    if is_return(doc) {
+        return refuse(format!("{name} is a return."));
+    }
+    let returns = submitted_return_names(doc, fyo)?;
+    if !returns.is_empty() {
+        return refuse(format!("{name} has returns: {}.", returns.join(", ")));
+    }
+    let loyalty = text(doc, "loyaltyProgram").is_some_and(|p| !p.is_empty())
+        || number(doc, "loyaltyPoints").is_some_and(|p| p != 0.0)
+        || previous
+            .get("loyaltyPoints")
+            .is_some_and(|p| matches!(p, DocValue::Number(n) if *n != 0.0));
+    let rules = ["coupons", "pricingRuleDetail"]
+        .iter()
+        .any(|table| !doc.table(table).is_empty() || !table_rows(previous, table).is_empty());
+    if loyalty || rules {
+        return refuse(format!(
+            "{name} earned or used loyalty points, coupons or pricing rules."
+        ));
+    }
+
+    let stock_changed = changes.iter().any(|change| {
+        change == "items.*"
+            || change
+                .strip_prefix("items.")
+                .is_some_and(|f| STOCK_ROW_FIELDS.contains(&f))
+    });
+    if stock_changed {
+        let mut transfers = get_linked_stock_transfer_names(doc, fyo, false)?;
+        if let Some(back) = text(doc, "backReference").filter(|b| !b.is_empty()) {
+            transfers.push(back.to_owned());
+        }
+        if !transfers.is_empty() {
+            return Err(Error::Validation(format!(
+                "{name}'s items were shipped or received with {}. To change its items or \
+                 quantities, cancel {} first.",
+                transfers.join(", "),
+                if transfers.len() == 1 { "it" } else { "them" }
+            )));
+        }
+        // Nothing has moved yet: all of each row is still to ship or receive.
+        let mut rows = doc.table("items").to_vec();
+        for row in &mut rows {
+            let tracked = text(row, "item").is_some_and(|item| {
+                is_truthy(fyo.get_value("Item", Some(item), "trackItem").as_ref())
+            });
+            let quantity = if tracked {
+                number(row, "quantity").unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            row.set_value("stockNotTransferred", DocValue::Number(quantity));
+        }
+        doc.set_table_rows("items", rows);
+        let total = get_stock_not_transferred(doc);
+        doc.set_value("stockNotTransferred", DocValue::Number(total));
+    }
+
+    let allocations = allocations(doc, fyo)?;
+    let moved = ["party", "account", "currency", "exchangeRate"]
+        .into_iter()
+        .filter(|f| changes.iter().any(|c| c == f))
+        .collect::<Vec<_>>();
+    if !allocations.is_empty() && !moved.is_empty() {
+        let mut payments: Vec<&str> = allocations.iter().map(|a| a.payment.as_str()).collect();
+        payments.dedup();
+        return refuse(format!(
+            "{name} has payments ({}), which would no longer match its {}.",
+            payments.join(", "),
+            moved.join(" and ")
+        ));
+    }
+
+    // What is owed now: the new total less what the payments put against it. If they
+    // put more, the rest is kept by the payment as an advance (`after_alteration`).
+    let total = required_money(doc, "baseGrandTotal")?;
+    let mut paid = fyo.pesa().zero();
+    for allocation in &allocations {
+        paid = paid.add(&allocation.amount)?;
+    }
+    let owed = total.sub(&paid)?;
+    let owed = if owed.is_negative() {
+        fyo.pesa().zero()
+    } else {
+        owed
+    };
+    doc.set_value("outstandingAmount", DocValue::Money(owed));
+    Ok(())
+}
+
+/// After a submitted invoice was altered: posts it again, takes off the payments' rows
+/// what they put against it beyond its new total, newest payment first, which leaves the
+/// payments that much unallocated, as an advance from the party, and brings the parties'
+/// balances up to date.
+fn after_alteration(
+    model: &Invoice,
+    doc: &mut Doc,
+    previous: &DocValueMap,
+    fyo: &mut Fyo,
+) -> Result<(), Error> {
+    if posting_changes(doc, previous).is_empty() {
+        return Ok(());
+    }
+    transactional::repost(model, doc, fyo)?;
+
+    let total = required_money(doc, "baseGrandTotal")?;
+    let allocations = allocations(doc, fyo)?;
+    let mut paid = fyo.pesa().zero();
+    for allocation in &allocations {
+        paid = paid.add(&allocation.amount)?;
+    }
+    let mut excess = paid.sub(&total)?;
+    for allocation in allocations {
+        if !excess.is_positive() {
+            break;
+        }
+        let cut = if allocation.amount.gt(&excess)? {
+            excess.clone()
+        } else {
+            allocation.amount.clone()
+        };
+        excess = excess.sub(&cut)?;
+        let left = allocation.amount.sub(&cut)?;
+
+        let mut payment = fyo.db.get_doc("Payment", &allocation.payment)?;
+        let rows: Vec<DocValueMap> = table_rows(&payment, "for")
+            .into_iter()
+            .filter_map(|mut row| {
+                if map_text(&row, "name").as_deref() != Some(allocation.row.as_str()) {
+                    return Some(row);
+                }
+                if left.is_zero() {
+                    return None;
+                }
+                row.insert("amount".to_owned(), DocValue::Money(left.clone()));
+                Some(row)
+            })
+            .collect();
+        payment.insert("for".to_owned(), DocValue::Table(rows));
+        payment.insert("modified".to_owned(), DocValue::Date(Timestamp::now()));
+        payment.insert(
+            "modifiedBy".to_owned(),
+            DocValue::Text(fyo.session_user().to_owned()),
+        );
+        fyo.db.update("Payment", &payment)?;
+    }
+
+    update_party_outstanding(doc, fyo)?;
+    let old_party = previous.get("party").and_then(|p| match p {
+        DocValue::Text(p) if Some(p.as_str()) != text(doc, "party") => Some(p.clone()),
+        _ => None,
+    });
+    if let Some(old_party) = old_party {
+        let mut party_doc = fyo.get_doc("Party", Some(&old_party))?;
+        party::update_outstanding_amount(&mut party_doc, fyo)?;
+    }
+    Ok(())
+}
+
 impl Transactional for Invoice {
     fn get_posting(&self, doc: &Doc, fyo: &mut Fyo) -> Result<Option<LedgerPosting>, Error> {
         match self.get_posting {
@@ -1592,6 +1981,29 @@ impl Model for Invoice {
             validate_return_supported(doc, fyo)?;
         }
         Ok(())
+    }
+
+    /// Not in Books: a submitted sales or purchase invoice can be altered, as in Tally.
+    fn can_edit_submitted(&self, doc: &Doc) -> bool {
+        !is_quote(doc)
+    }
+
+    fn before_submitted_sync(
+        &self,
+        doc: &mut Doc,
+        previous: &DocValueMap,
+        fyo: &mut Fyo,
+    ) -> Result<(), Error> {
+        before_alteration(doc, previous, fyo)
+    }
+
+    fn after_submitted_sync(
+        &self,
+        doc: &mut Doc,
+        previous: &DocValueMap,
+        fyo: &mut Fyo,
+    ) -> Result<(), Error> {
+        after_alteration(self, doc, previous, fyo)
     }
 
     fn after_cancel(&self, doc: &mut Doc, fyo: &mut Fyo) -> Result<(), Error> {

@@ -89,6 +89,8 @@ pub fn models() -> HashMap<String, Arc<dyn Model>> {
 }
 
 #[cfg(test)]
+mod alteration_tests;
+#[cfg(test)]
 mod inventory_tests;
 #[cfg(test)]
 pub(crate) mod invoice_tests;

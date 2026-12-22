@@ -1033,9 +1033,13 @@ impl Doc {
     fn sync_submitted(&mut self, fyo: &mut Fyo) -> Result<(), Error> {
         let meta = ["modified", "modifiedBy"].map(|f| (f, self.values.get(f).cloned()));
         let model = self.model.clone();
+        let previous = fyo
+            .db
+            .get_doc(&self.schema.name, self.name().unwrap_or_default())?;
         let result = fyo.atomic(|fyo| {
+            model.before_submitted_sync(self, &previous, fyo)?;
             self.sync_impl(fyo)?;
-            model.after_submitted_sync(self, fyo)
+            model.after_submitted_sync(self, &previous, fyo)
         });
         if result.is_err() {
             // The file still has the old modified time; keep the document matching it.
