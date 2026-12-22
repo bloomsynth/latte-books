@@ -17,6 +17,21 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.16] - 2026-12-22
+
+Submitted sales and purchase invoices can now be corrected, even after they're paid.
+
+### What's new
+
+- **Edit submitted invoices:** open a submitted sales or purchase invoice, change it and
+  save. Its accounts update and what's still owed is worked out again. Raising a paid
+  invoice leaves the difference to pay; lowering it below what was paid keeps the extra
+  as an advance. Notes such as terms and HSN codes can always be changed. For returns,
+  shipped or received stock, or a new party on a paid invoice, cancel it and make it again.
+- **GST check before saving:** if the change falls in a month whose GSTR-1 or GSTR-3B was
+  already due, Latte asks first and suggests correcting a filed return on the GST portal
+  or with a credit or debit note.
+
 ### Fixes
 
 - **Number series in Settings → Defaults:** each document's number series field now
