@@ -97,7 +97,8 @@ pub fn run() {
             gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| app::LatteApp::new(window, cx))
             })
-            .ok();
+            // gpui-kit 0.13 opens windows asynchronously; dropping the task would cancel it.
+            .detach_and_log_err(cx);
             cx.activate(true);
         });
 }
