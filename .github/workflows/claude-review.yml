@@ -114,6 +114,20 @@ jobs:
           echo "manual=$manual" >> "$GITHUB_OUTPUT"
           echo "Review scope: ${sha:-full PR}${sha:+ (changes since this commit)}"
 
+      # `--model sonnet` is the newest Sonnet that the Claude Code running it knows, and the
+      # action's own Claude Code can be weeks old. So install the latest and hand it to the
+      # action: a new Sonnet then does the reviews from the day it's out. If the install
+      # fails, the path stays empty and the action installs its own.
+      - name: Install the latest Claude Code
+        id: cli
+        run: |
+          if timeout -k 10 120 bash -c \
+            'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash -s latest'; then
+            echo "path=$HOME/.local/bin/claude" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Couldn't install the latest Claude Code; the action installs its own."
+          fi
+
       # No tracking comment (track_progress off): the verdict comes back as
       # structured output and the next step turns it into the check's result.
       - name: Review PR
@@ -121,6 +135,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ steps.cli.outputs.path }}
           # Dependabot's PRs.
           allowed_bots: "dependabot[bot]"
           claude_args: |
