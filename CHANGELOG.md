@@ -25,6 +25,12 @@ The sidebar can now shrink to a strip of icons, for more room without hiding it.
   its icons. Click an icon for a menu of its pages, or choose in Settings → Appearance to
   have them in a bar at the top. Shift+H still hides the sidebar.
 
+### Fixes
+
+- **Reports with one date:** the General Ledger, Stock Ledger, Stock Balance and Trial
+  Balance keep a From Date set without a To Date, instead of going back to their default
+  dates.
+
 ## [0.1.0-beta.16] - 2026-12-22
 
 Submitted sales and purchase invoices can now be corrected, even after they're paid.
