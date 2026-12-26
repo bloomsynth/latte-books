@@ -223,8 +223,10 @@ jobs:
             exit 1
           fi
           cat notes.md
-          # The release page ends with an ask for a star; the app's update dialog shows the
-          # notes alone (latest.json).
+          # The app's update dialog shows the notes as text (latest.json), so it gets them
+          # without their pictures.
+          sed -E 's/ *!\[[^]]*\]\([^)]*\)//g' notes.md | cat -s > app-notes.md
+          # The release page has the pictures, and ends with an ask for a star.
           {
             cat notes.md
             printf '\n---\n\n⭐ **Like Latte Books?** [Star it on GitHub](https://github.com/%s) so more people find it, and [open an issue](https://github.com/%s/issues/new/choose) to say what you would like it to do next.\n' \
@@ -241,7 +243,7 @@ jobs:
           jq -n \
             --arg version "$VERSION" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --rawfile notes ../notes.md \
+            --rawfile notes ../app-notes.md \
             --arg base "$base" \
             --arg windows "$(sig Latte-Books-Windows-x64-Setup.exe.sig)" \
             --arg macos "$(sig Latte-Books-macOS-arm64.app.tar.gz.sig)" \

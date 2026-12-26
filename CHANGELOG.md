@@ -12,6 +12,8 @@ here, so write each section for someone using the app:
   comparisons with Frappe Books (those go in [docs/DEVIATIONS.md](docs/DEVIATIONS.md)
   and [docs/BOOKS-BUGS.md](docs/BOOKS-BUGS.md)), and small changes nobody would notice.
   Merge related fixes into one line.
+- A picture can go under its line, with its full link. The release's page shows it; the
+  app's update dialog, which shows the notes as text, leaves it out.
 
 The 0.1.0-beta.4 section is the example to follow.
 
@@ -24,6 +26,10 @@ The sidebar can now shrink to a strip of icons, for more room without hiding it.
 - **Compact sidebar:** press Alt+H, or the button at the foot of the sidebar, to keep only
   its icons. Click an icon for a menu of its pages, or choose in Settings → Appearance to
   have them in a bar at the top. Shift+H still hides the sidebar.
+
+  ![The compact sidebar, with a menu of the Sales pages open over the dashboard](https://raw.githubusercontent.com/bloomsynth/latte-books/main/docs/images/sidebar-menus.png)
+
+  ![The compact sidebar, with the Sales pages in a bar over the invoices](https://raw.githubusercontent.com/bloomsynth/latte-books/main/docs/images/sidebar-bar.png)
 
 ### Fixes
 
