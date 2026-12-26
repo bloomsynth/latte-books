@@ -47,6 +47,10 @@ pub const GROUPS: [ShortcutGroup; 9] = [
             s(&[SHIFT, DELETE], "Go back to the previous page"),
             s(&[SHIFT, "H"], "Toggle sidebar"),
             // Latte's own.
+            s(
+                &[ALT, "H"],
+                "Switch between the full sidebar and the compact one, with icons only",
+            ),
             s(&[PMOD, ","], "Open Settings"),
             s(&["F1"], "Open Documentation"),
             s(&[PMOD, "/"], "Show or hide the keyboard shortcuts"),
@@ -277,7 +281,7 @@ pub const ESSENTIALS: [Essential; 8] = [
     e(
         &[SHIFT, "H"],
         "Toggle sidebar",
-        "Hides the sidebar for more room. Alt+S moves into it, and the arrows move through it.",
+        "Hides the sidebar for more room. Alt+H keeps its icons, and Alt+S moves into it.",
     ),
     e(
         &[PMOD, "R"],
@@ -511,6 +515,7 @@ mod tests {
         );
         assert!(find("nothing like this").is_empty());
         assert!(find("shift+h").contains(&"Toggle sidebar"));
+        assert_eq!(find("alt+h").len(), 1);
         // Every shortcut with no words.
         let all: usize = GROUPS.iter().map(|g| g.shortcuts.len()).sum();
         assert_eq!(find("  ").len(), all);

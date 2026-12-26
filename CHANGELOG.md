@@ -17,6 +17,14 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+The sidebar can now shrink to a strip of icons, for more room without hiding it.
+
+### What's new
+
+- **Compact sidebar:** press Alt+H, or the button at the foot of the sidebar, to keep only
+  its icons. Click an icon for a menu of its pages, or choose in Settings → Appearance to
+  have them in a bar at the top. Shift+H still hides the sidebar.
+
 ### Fixes
 
 - **Reports with one date:** the General Ledger, Stock Ledger, Stock Balance and Trial

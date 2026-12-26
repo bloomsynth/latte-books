@@ -250,6 +250,8 @@ pub fn row_highlight(hover: Hsla) -> Hsla {
 pub const H_PAGE_HEADER: Pixels = px(64.);
 /// `--w-sidebar`.
 pub const W_SIDEBAR: Pixels = px(224.);
+/// Latte's own: the compact sidebar's strip of icons (`crate::sidebar_mode`).
+pub const W_SIDEBAR_COMPACT: Pixels = px(56.);
 /// `--w-form`.
 pub const W_FORM: Pixels = px(600.);
 
@@ -564,6 +566,7 @@ static OWN: &[(&str, &[u8])] = &[
     feather!("refresh-cw"),
     feather!("search"),
     feather!("settings"),
+    feather!("sidebar"),
     feather!("square"),
     feather!("star"),
     feather!("trash"),
