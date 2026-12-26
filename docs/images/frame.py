@@ -1,4 +1,4 @@
-"""Frames the raw app screenshots in docs/images/raw for the README.
+"""Frames the raw app screenshots in docs/images/raw for the README and release notes.
 
 The window gets rounded corners, a hairline border and a soft shadow, on a transparent
 background so it sits well on GitHub's light and dark themes. Run from the repository
@@ -24,6 +24,8 @@ SHOTS = [
     "theme-ledger",
     "keyboard-shortcuts",
     "keyboard-entry",
+    "sidebar-menus",
+    "sidebar-bar",
 ]
 
 PAD = 64  # room for the shadow
