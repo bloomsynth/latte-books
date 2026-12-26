@@ -96,9 +96,9 @@ describes. The Phase 0 prototypes are in `spikes`, each with its results.
 
 ### Screenshots
 
-The README's screenshots show a made-up coffee roaster. To retake them, make the company,
-open it in Latte, and capture the window's contents without the title bar at 1440×820
-(2160×1230 at 150% scale):
+The README's and release notes' screenshots show a made-up coffee roaster. To retake
+them, make the company, open it in Latte, and capture the window's contents without the
+title bar at 1440×820 (2160×1230 at 150% scale):
 
 ```sh
 cargo run -p latte-core --example screenshot_test -- "path/to/screenshot test.books.db"
@@ -115,6 +115,8 @@ Save the captures in `docs/images/raw`:
 | `theme-ledger.png` | Ledger | Profit and Loss |
 | `keyboard-shortcuts.png` | Default | Keyboard Shortcuts, opened from Quick Search, with the pointer off the sidebar |
 | `keyboard-entry.png` | Retro | A new sales invoice made from the keyboard: F8, a customer, then two item rows (Ethiopia Yirgacheffe × 12, Cold Brew Concentrate × 6) with Enter between fields |
+| `sidebar-menus.png` | Default | Dashboard, with the compact sidebar (Alt+H), its Sales menu open and the pointer on Sales Invoices |
+| `sidebar-bar.png` | Default | Sales Invoices, with "Compact, with a top bar" picked in Settings → Appearance |
 
 Make `themes.png` from the dashboard in each of the four themes with
 `python docs/images/themes.py default.png retro.png geek.png ledger.png`, then frame them
