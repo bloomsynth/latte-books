@@ -501,6 +501,15 @@ pub enum Notice {
     Updating { text: String, fraction: Option<f32> },
 }
 
+impl Notice {
+    /// What it says, as "Update to v1.2.3" or "Downloading update… 42%".
+    pub fn text(self) -> String {
+        match self {
+            Notice::Available { text, .. } | Notice::Updating { text, .. } => text,
+        }
+    }
+}
+
 /// What the sidebar's foot shows under the version: an update to install, or one under way.
 pub fn sidebar_notice(cx: &App) -> Option<Notice> {
     match state(cx) {

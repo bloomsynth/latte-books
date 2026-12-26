@@ -21,7 +21,7 @@ On a Mac, Ctrl in this guide is ⌘ (Command), except where it says Control.
 | --- | --- |
 | **Ctrl+K** | Quick Search: go to any entry, list, report or page, or create one, by typing its name. Alt+G does the same. |
 | **F4 to F9** | Start a new entry from any page: F8 is a sales invoice, F9 a purchase invoice, F5 and F6 payments. |
-| **Shift+H** | Hide or show the sidebar. Alt+S moves into it, and the arrows move through it. |
+| **Shift+H** | Hide or show the sidebar. Alt+H shrinks it to its icons, and Alt+S moves into it. |
 | **Ctrl+R** | In a text field, such as the narration, fill in what your last entry of this type had there. |
 | **Alt+F2** | Set the working period: the dates every report opens with. |
 | **Ctrl+F** | Go to the filters of the list or report on screen. |
@@ -105,6 +105,7 @@ at a time.
 | **Alt+S** | Move to the sidebar: Up and Down move, Right and Left go into a group and out, Enter opens, Esc goes back to the page. On a page without fields, such as the dashboard, Tab does the same. |
 | **Esc** or **Shift+Backspace** | Go back to the previous page. |
 | **Shift+H** | Show or hide the sidebar. |
+| **Alt+H** | Switch between the full sidebar and the compact one, with icons only. In the compact one, Alt+S and the arrows work too: Right goes into an icon's pages and Left back. With the pages in a bar at the top, Left and Right move along it. Choose between menus and the bar in Settings → Appearance. |
 | **Alt+F2** | Set the working period: the dates every report opens with, until you close the company. |
 | **F3** | Change the company. In the company list, the arrows move, Enter or a file's number opens one, and Esc returns to the company you left. On the New Company screen, Esc cancels, asking first if anything has been filled in. |
 | **F11** or **Ctrl+,** | Open Settings. Ctrl+PageUp and Ctrl+PageDown change its tab. |
