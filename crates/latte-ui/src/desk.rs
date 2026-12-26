@@ -1596,7 +1596,9 @@ impl Render for Desk {
                         d.child(self.render_bar(window, cx))
                     })
                     .children(self.error.clone().map(|e| error_message(e, cx)))
-                    .child(self.page.clone()),
+                    // Only the height that's left: a page takes all of what it's given, so
+                    // under the bar its end would be out of the window.
+                    .child(div().v_flex().flex_1().min_h_0().child(self.page.clone())),
             )
             .when(self.sidebar_hidden, |d| {
                 // Desk.vue's Show Sidebar button, which Books leaves unseen until hovered;
