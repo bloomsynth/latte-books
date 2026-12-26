@@ -19,6 +19,8 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.17] - 2026-12-27
+
 The sidebar can now shrink to a strip of icons, for more room without hiding it.
 
 ### What's new

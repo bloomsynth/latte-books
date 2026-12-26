@@ -4388,7 +4388,7 @@ dependencies = [
 
 [[package]]
 name = "latte-app"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "embed-resource",
  "gpui-kit",
@@ -4400,7 +4400,7 @@ dependencies = [
 
 [[package]]
 name = "latte-core"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "fastrand",
  "indexmap",
@@ -4414,7 +4414,7 @@ dependencies = [
 
 [[package]]
 name = "latte-db"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "fastrand",
  "indexmap",
@@ -4426,14 +4426,14 @@ dependencies = [
 
 [[package]]
 name = "latte-i18n"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "jiff 1.1.1",
 ]
 
 [[package]]
 name = "latte-mcp"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "base64 0.23.1",
  "embed-resource",
@@ -4451,7 +4451,7 @@ dependencies = [
 
 [[package]]
 name = "latte-print"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "base64 0.23.1",
  "jiff 1.1.1",
@@ -4469,7 +4469,7 @@ dependencies = [
 
 [[package]]
 name = "latte-printer"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "ashpd 0.14.3",
  "objc2 0.6.5",
@@ -4482,7 +4482,7 @@ dependencies = [
 
 [[package]]
 name = "latte-regional"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "fastrand",
  "indexmap",
@@ -4496,7 +4496,7 @@ dependencies = [
 
 [[package]]
 name = "latte-schema"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "indexmap",
  "rusqlite",
@@ -4506,7 +4506,7 @@ dependencies = [
 
 [[package]]
 name = "latte-templates"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "jiff 1.1.1",
  "latte-core",
@@ -4517,7 +4517,7 @@ dependencies = [
 
 [[package]]
 name = "latte-ui"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 dependencies = [
  "base64 0.23.1",
  "cargo-packager-updater",
