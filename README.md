@@ -95,7 +95,7 @@ keyboard, from the first field of an invoice to the last row of a report:
 | --- | --- |
 | **Ctrl+K** | Quick Search: go to any entry, list, report or page by typing its name |
 | **F4 to F9** | Start a new entry: F8 a sales invoice, F9 a purchase invoice, F5 and F6 payments, F7 a journal entry, F4 a contra entry |
-| **Shift+H** | Hide or show the sidebar; Alt+S moves through it with the arrows |
+| **Shift+H** | Hide or show the sidebar; Alt+H shrinks it to its icons, and Alt+S moves through it with the arrows |
 | **Ctrl+R** | Repeat the narration of your last entry |
 | **Alt+F2** | Set the dates every report opens with |
 | **Enter** | Go to the next field, and in a table, fill a row and start the next. Past the last field, Enter saves |

@@ -21,6 +21,9 @@
 //! Not in Books: after three days of use, the sidebar's foot asks once for a star on
 //! GitHub (`crate::star_ask`).
 //!
+//! Not in Books: the sidebar can be compact, a strip of the groups' icons with their pages
+//! in a menu or in a bar over the page (`crate::sidebar_mode`). Alt+H switches to it.
+//!
 //! Not in Books: every two seconds the desk looks for changes another device, such as an AI
 //! assistant, wrote to the file, and shows the page again when it may show them.
 //!
@@ -58,6 +61,7 @@ use crate::search_bar::{SearchBar, SearchEvent};
 use crate::session::Shared;
 use crate::settings::SettingsPage;
 use crate::shortcuts::{CloseShortcuts, ShortcutsView};
+use crate::sidebar_mode::{self, SideEntry, SidebarMode};
 use crate::template_builder::TemplateBuilder;
 use crate::widgets::{error_message, modal};
 use crate::working_period::{PeriodEvent, WorkingPeriodDialog};
@@ -66,21 +70,6 @@ use crate::{Nav, Navigate};
 /// Whether a text field has the keyboard, so a plain key is typing.
 pub fn typing(window: &Window) -> bool {
     window.context_stack().iter().any(|c| c.contains("Input"))
-}
-
-/// A sidebar row: a group, or an item of one.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum SideEntry {
-    Group(usize),
-    Item(usize, usize),
-}
-
-impl SideEntry {
-    fn group(self) -> usize {
-        match self {
-            SideEntry::Group(g) | SideEntry::Item(g, _) => g,
-        }
-    }
 }
 
 /// The user asked to open another company file.
@@ -99,7 +88,14 @@ pub struct Desk {
     forward: Vec<Route>,
     sidebar_hidden: bool,
     /// The sidebar row the keyboard is on (Alt+S), while it is there.
+    /// The compact sidebar's menu is the one of the group this is in.
     sidebar_cursor: Option<SideEntry>,
+    /// The group whose icon was clicked with the pages in a bar, which shows its pages
+    /// until a page is opened.
+    bar_group: Option<usize>,
+    /// The group whose menu a press outside it closed, and where the press was: when that
+    /// was on the group's own icon, its click doesn't open the menu again.
+    menu_closed: Option<(usize, Point<Pixels>)>,
     /// The search window, while open (`SearchBar.vue`).
     search: Option<(Entity<SearchBar>, Subscription)>,
     /// The keyboard shortcuts shown over the page (Ctrl+/), while open.
@@ -131,6 +127,7 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        sidebar_mode::load(cx);
         let groups = sidebar::sidebar(&session.borrow().fyo);
         let last_change = session.borrow().fyo.db.core().last_change_id().unwrap_or(0);
         let route =
@@ -144,6 +141,8 @@ impl Desk {
             forward: Vec::new(),
             sidebar_hidden: false,
             sidebar_cursor: None,
+            bar_group: None,
+            menu_closed: None,
             search: None,
             shortcuts: None,
             period: None,
@@ -523,6 +522,9 @@ impl Desk {
                 } else if self.route == Route::Pos {
                     self.sidebar_hidden = false;
                 }
+                if self.route != route {
+                    self.bar_group = None;
+                }
                 self.route = route;
                 self.restore_focus(window, cx);
             }
@@ -638,13 +640,19 @@ impl Desk {
 
     /// The sidebar's keys while it has the keyboard: Up and Down move a row, Right goes
     /// into a group's items and Left back to the group, Enter opens the row, Esc leaves.
+    /// A compact sidebar's arrows are [`sidebar_mode::step_compact`]'s.
     fn sidebar_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(cursor) = self.sidebar_cursor else {
             return false;
         };
         let entries = self.side_entries();
         let at = entries.iter().position(|e| *e == cursor).unwrap_or(0);
+        let mode = sidebar_mode::current(cx);
         let next = match key {
+            "down" | "up" | "right" | "left" if mode != SidebarMode::Full => {
+                let items: Vec<usize> = self.groups.iter().map(|g| g.items.len()).collect();
+                sidebar_mode::step_compact(mode, &items, cursor, key)
+            }
             "down" => entries.get(at + 1).copied(),
             "up" => at.checked_sub(1).and_then(|i| entries.get(i)).copied(),
             "right" => match cursor {
@@ -658,10 +666,12 @@ impl Desk {
                 _ => None,
             },
             "enter" | "space" => {
-                self.sidebar_cursor = None;
                 match self.side_route(cursor) {
-                    Some(route) => self.open(Nav::Route(route), true, window, cx),
-                    None => self.restore_focus(window, cx),
+                    Some(route) => self.side_open(route, window, cx),
+                    None => {
+                        self.sidebar_cursor = None;
+                        self.restore_focus(window, cx);
+                    }
                 }
                 cx.notify();
                 return true;
@@ -769,23 +779,7 @@ impl Desk {
                 );
             }
         }
-        let (link_color, link_hover) = (colors.link, colors.link_hover);
-        let link = |id: &'static str, icon: &'static str, label: &str| {
-            div()
-                .id(id)
-                .h_flex()
-                .gap_1()
-                .text_12()
-                .text_color(link_color)
-                .cursor_pointer()
-                .hover(|d| d.text_color(link_hover))
-                .group(id)
-                .child(
-                    books::icon(icon, px(16.), link_color)
-                        .group_hover(id, |s| s.text_color(link_hover)),
-                )
-                .child(t(label))
-        };
+        let link_color = colors.link;
         div()
             .v_flex()
             .relative()
@@ -830,51 +824,7 @@ impl Desk {
                     .px_4()
                     // Not in Books: the one-time ask for a star (`crate::star_ask`).
                     .children(crate::star_ask::card(cx))
-                    // Latte's own: Settings, a click away. Books has it in the Setup group.
-                    .child({
-                        let active = matches!(self.highlight, Route::Settings { .. });
-                        link("settings", "settings", "Settings")
-                            .when(active, |d| d.text_color(link_hover))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open(
-                                    Nav::Route(Route::Settings { tab: None }),
-                                    true,
-                                    window,
-                                    cx,
-                                )
-                            }))
-                    })
-                    .child(
-                        link("help", "help-circle", "Help")
-                            .on_click(cx.listener(|this, _, _, cx| this.open_docs(cx))),
-                    )
-                    .child(
-                        // Latte's own: a page of its own, named so it can't be missed.
-                        link("shortcuts", "command", "Keyboard Shortcuts")
-                            .when(self.highlight == Route::Shortcuts, |d| {
-                                d.text_color(link_hover)
-                            })
-                            .tooltip(|window, cx| {
-                                Tooltip::new(crate::widgets::key_hint(
-                                    t("Keyboard Shortcuts"),
-                                    &[shortcuts::PMOD, "/"],
-                                ))
-                                .build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open(Nav::Route(Route::Shortcuts), true, window, cx)
-                            })),
-                    )
-                    .child(
-                        link("change-db", "database", "Change DB")
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChangeFile))),
-                    )
-                    .child(
-                        link("report-issue", "flag", "Report Issue").on_click(|_, _, cx| {
-                            let info = crate::widgets::report_info();
-                            cx.open_url(&latte_core::views::report::issue_url(None, &info))
-                        }),
-                    )
+                    .children(self.foot_links(false, cx))
                     // Where Books shows "dev mode": `text-xs text-gray-500`.
                     .child(
                         div()
@@ -905,29 +855,455 @@ impl Desk {
                                 .gap_1()
                                 .text_color(books::color("blue", 500))
                                 .child(text)
-                                // Clear of the hide-sidebar button to its right.
-                                .child(div().pr_8().child(crate::widgets::progress_bar(fraction))),
+                                // Clear of the buttons to its right.
+                                .child(div().pr_16().child(crate::widgets::progress_bar(fraction))),
                         }
                     })),
             )
             .child(
                 div()
-                    .id("hide-sidebar")
                     .absolute()
                     .bottom_0()
                     .right_0()
                     .m_4()
-                    .p_1()
-                    .rounded(books::radius())
-                    .cursor_pointer()
-                    .hover(|d| d.bg(hover))
-                    .tooltip(sidebar_tooltip)
-                    .child(books::icon("chevrons-left", px(16.), link_color))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.sidebar_hidden = true;
-                        cx.notify();
-                    })),
+                    .h_flex()
+                    .child(self.compact_button(link_color, hover, cx))
+                    .child(self.hide_button(link_color, hover, cx)),
             )
+    }
+
+    /// The sidebar's button that hides it.
+    fn hide_button(&self, color: Hsla, hover: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("hide-sidebar")
+            .p_1()
+            .rounded(books::radius())
+            .cursor_pointer()
+            .hover(move |d| d.bg(hover))
+            .tooltip(sidebar_tooltip)
+            .child(books::icon("chevrons-left", px(16.), color))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.sidebar_hidden = true;
+                cx.notify();
+            }))
+    }
+
+    /// The sidebar's button that makes it compact, or full again.
+    fn compact_button(&self, color: Hsla, hover: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = if sidebar_mode::current(cx) == SidebarMode::Full {
+            "Compact sidebar"
+        } else {
+            "Full sidebar"
+        };
+        div()
+            .id("compact-sidebar")
+            .p_1()
+            .rounded(books::radius())
+            .cursor_pointer()
+            .hover(move |d| d.bg(hover))
+            .tooltip(move |window, cx| {
+                Tooltip::new(crate::widgets::key_hint(t(text), &[shortcuts::ALT, "H"]))
+                    .build(window, cx)
+            })
+            .child(books::icon("sidebar", px(16.), color))
+            .on_click(cx.listener(|this, _, window, cx| this.switch_sidebar(window, cx)))
+    }
+
+    /// Alt+H: from the full sidebar to the compact one, and back; a hidden one is shown.
+    fn switch_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar_hidden = false;
+        self.bar_group = None;
+        if self.sidebar_cursor.take().is_some() {
+            self.restore_focus(window, cx);
+        }
+        sidebar_mode::switch(cx);
+        cx.notify();
+    }
+
+    /// Opens a sidebar entry's page, closing the menu it was in.
+    fn side_open(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar_cursor = None;
+        self.bar_group = None;
+        self.open(Nav::Route(route), true, window, cx);
+    }
+
+    /// The links at the sidebar's foot: Settings, Help, Keyboard Shortcuts, Change DB and
+    /// Report Issue. Compact, they are icons named by a tooltip.
+    fn foot_links(&self, compact: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let colors = books::sidebar_colors();
+        let (color, hover) = (colors.link, colors.link_hover);
+        let link = |id: &'static str, icon: &'static str, label: &'static str, active: bool| {
+            // Ctrl+/ shows the shortcuts, so its tooltip says so in the full sidebar too.
+            let keys: &'static [&'static str] = match id {
+                "shortcuts" => &[shortcuts::PMOD, "/"],
+                "settings" => &[shortcuts::PMOD, ","],
+                "help" => &["F1"],
+                "change-db" => &["F3"],
+                _ => &[],
+            };
+            div()
+                .id(id)
+                .h_flex()
+                .gap_1()
+                .text_12()
+                .text_color(if active { hover } else { color })
+                .cursor_pointer()
+                .hover(|d| d.text_color(hover))
+                .group(id)
+                .child(
+                    books::icon(icon, px(16.), if compact && active { hover } else { color })
+                        .group_hover(id, |s| s.text_color(hover)),
+                )
+                .when(!compact, |d| d.child(t(label)))
+                .when(compact, |d| d.p_1())
+                .when(compact || id == "shortcuts", |d| {
+                    d.tooltip(move |window, cx| {
+                        let text = if keys.is_empty() {
+                            t(label).into()
+                        } else {
+                            crate::widgets::key_hint(t(label), keys)
+                        };
+                        Tooltip::new(text).build(window, cx)
+                    })
+                })
+        };
+        let on_settings = matches!(self.highlight, Route::Settings { .. });
+        vec![
+            // Latte's own: Settings, a click away. Books has it in the Setup group.
+            link("settings", "settings", "Settings", on_settings)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.side_open(Route::Settings { tab: None }, window, cx)
+                }))
+                .into_any_element(),
+            link("help", "help-circle", "Help", false)
+                .on_click(cx.listener(|this, _, _, cx| this.open_docs(cx)))
+                .into_any_element(),
+            // Latte's own: a page of its own, named so it can't be missed.
+            link(
+                "shortcuts",
+                "command",
+                "Keyboard Shortcuts",
+                self.highlight == Route::Shortcuts,
+            )
+            .on_click(
+                cx.listener(|this, _, window, cx| this.side_open(Route::Shortcuts, window, cx)),
+            )
+            .into_any_element(),
+            link("change-db", "database", "Change DB", false)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(ChangeFile)))
+                .into_any_element(),
+            link("report-issue", "flag", "Report Issue", false)
+                .on_click(|_, _, cx| {
+                    let info = crate::widgets::report_info();
+                    cx.open_url(&latte_core::views::report::issue_url(None, &info))
+                })
+                .into_any_element(),
+        ]
+    }
+
+    /// The group of the page shown, if it is in one.
+    fn active_group(&self) -> Option<usize> {
+        self.groups.iter().position(|group| {
+            self.is_active(&group.route) || group.items.iter().any(|i| self.is_active(&i.route))
+        })
+    }
+
+    /// A click on a compact sidebar's icon: shows the group's pages, or opens the group's
+    /// own page when it has no others. A click on the icon of the open menu closes it.
+    fn click_icon(
+        &mut self,
+        g: usize,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let closed = self.menu_closed.take();
+        let Some(group) = self.groups.get(g) else {
+            return;
+        };
+        if group.items.is_empty() {
+            let route = group.route.clone();
+            return self.side_open(route, window, cx);
+        }
+        if sidebar_mode::current(cx) == SidebarMode::Bar {
+            self.sidebar_cursor = None;
+            self.bar_group = Some(g);
+            self.restore_focus(window, cx);
+        } else if !matches!(event, ClickEvent::Mouse(e) if closed == Some((g, e.down.position))) {
+            // The menu takes the keyboard, so the arrows and Esc work in it.
+            self.sidebar_cursor = Some(SideEntry::Group(g));
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The compact sidebar: the groups' icons over the foot's, each named by a tooltip.
+    fn render_compact(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = books::sidebar_colors();
+        let (hover, mark) = (colors.hover, colors.mark);
+        let menus = sidebar_mode::current(cx) == SidebarMode::Menus;
+        let cursor = self
+            .sidebar_cursor
+            .filter(|_| self.focus.is_focused(window));
+        let active = self.active_group();
+        let shown = cursor.map(SideEntry::group).or(self.bar_group);
+        let mut icons: Vec<AnyElement> = Vec::new();
+        for (g, group) in self.groups.iter().enumerate() {
+            let menu = (menus && shown == Some(g)).then(|| self.render_menu(g, group, cursor, cx));
+            let label = t(&group.label);
+            icons.push(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(
+                        div()
+                            .id(("icon", g))
+                            .relative()
+                            .h_10()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(|d| d.bg(hover))
+                            .when(shown == Some(g), |d| d.bg(hover))
+                            .when(active == Some(g), |d| {
+                                d.bg(colors.active).child(
+                                    div()
+                                        .absolute()
+                                        .left_0()
+                                        .top_0()
+                                        .h_full()
+                                        .w(px(4.))
+                                        .bg(mark),
+                                )
+                            })
+                            .when(cursor == Some(SideEntry::Group(g)), |d| {
+                                d.border_1().border_color(mark)
+                            })
+                            .child(
+                                img(books::sidebar_icon(group.icon, active == Some(g)))
+                                    .size_5()
+                                    .flex_none(),
+                            )
+                            // The menu has the group's name.
+                            .when(menu.is_none(), |d| {
+                                d.tooltip(move |window, cx| {
+                                    Tooltip::new(label.clone()).build(window, cx)
+                                })
+                            })
+                            .on_click(cx.listener(move |this, event, window, cx| {
+                                this.click_icon(g, event, window, cx)
+                            })),
+                    )
+                    .children(menu)
+                    .into_any_element(),
+            );
+        }
+        div()
+            .v_flex()
+            .w(books::W_SIDEBAR_COMPACT)
+            .h_full()
+            .flex_none()
+            .py_2()
+            .bg(colors.background)
+            .border_r_1()
+            .border_color(colors.border)
+            .child(
+                div()
+                    .id("sidebar-icons")
+                    .v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(icons),
+            )
+            .child(
+                div()
+                    .v_flex()
+                    .flex_none()
+                    .items_center()
+                    .pt_2()
+                    .gap_1()
+                    .children(crate::updater::sidebar_notice(cx).map(|notice| {
+                        use crate::updater::Notice;
+                        let (text, color, available) = match notice {
+                            Notice::Available { text, failed } => {
+                                (text, if failed { "red" } else { "blue" }, true)
+                            }
+                            Notice::Updating { text, .. } => (text, "blue", false),
+                        };
+                        div()
+                            .id("update-notice")
+                            .p_1()
+                            .child(books::icon("download", px(16.), books::color(color, 500)))
+                            .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
+                            .when(available, |d| {
+                                d.cursor_pointer()
+                                    .on_click(|_, _, cx| crate::updater::open_dialog(cx))
+                            })
+                    }))
+                    .children(self.foot_links(true, cx))
+                    .child(self.compact_button(colors.link, hover, cx))
+                    .child(self.hide_button(colors.link, hover, cx)),
+            )
+    }
+
+    /// The compact sidebar's menu of a group's pages, beside its icon.
+    fn render_menu(
+        &self,
+        g: usize,
+        group: &SidebarGroup,
+        cursor: Option<SideEntry>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = books::sidebar_colors();
+        let (hover, mark) = (colors.hover, colors.mark);
+        let items =
+            group.items.iter().enumerate().map(|(i, item)| {
+                let active = self.is_active(&item.route);
+                let route = item.route.clone();
+                div()
+                    .id(("menu-item", i))
+                    .h_flex()
+                    .h_8()
+                    .px_3()
+                    .text_13()
+                    .whitespace_nowrap()
+                    .cursor_pointer()
+                    .rounded(books::radius())
+                    .border_1()
+                    .border_color(if cursor == Some(SideEntry::Item(g, i)) {
+                        mark
+                    } else {
+                        transparent_black()
+                    })
+                    .hover(|d| d.bg(hover))
+                    .text_color(colors.item)
+                    .when(active, |d| {
+                        d.bg(colors.active).text_color(colors.active_item)
+                    })
+                    .child(t(&item.label))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.side_open(route.clone(), window, cx)
+                    }))
+            });
+        let panel = div()
+            .id("sidebar-menu")
+            .occlude()
+            .v_flex()
+            .min_w(px(180.))
+            .ml_1()
+            .p_1()
+            .bg(colors.background)
+            .border_1()
+            .border_color(colors.border)
+            .rounded(books::radius_lg())
+            .shadow(books::shadow_lg())
+            .child(
+                div()
+                    .h_flex()
+                    .h_8()
+                    .px_3()
+                    .text_13()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colors.company)
+                    .child(t(&group.label)),
+            )
+            .children(items)
+            .on_mouse_down_out(
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    this.menu_closed = Some((g, event.position));
+                    this.sidebar_cursor = None;
+                    this.restore_focus(window, cx);
+                    cx.notify();
+                }),
+            );
+        div()
+            .absolute()
+            .top_0()
+            .left(books::W_SIDEBAR_COMPACT)
+            .child(deferred(anchored().snap_to_window().child(panel)).with_priority(1))
+            .into_any_element()
+    }
+
+    /// The compact sidebar's bar over the page: the pages of the group picked, else of the
+    /// page shown. It stays when there are none, so the page doesn't move.
+    fn render_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = books::sidebar_colors();
+        let (hover, mark) = (colors.hover, colors.mark);
+        let cursor = self
+            .sidebar_cursor
+            .filter(|_| self.focus.is_focused(window));
+        let shown = cursor
+            .map(SideEntry::group)
+            .or(self.bar_group)
+            .or_else(|| self.active_group())
+            .and_then(|g| self.groups.get(g).map(|group| (g, group)));
+        let title = match shown {
+            Some((_, group)) => t(&group.label),
+            None => self.session.borrow().company_name(),
+        };
+        let mut items: Vec<AnyElement> = Vec::new();
+        if let Some((g, group)) = shown {
+            for (i, item) in group.items.iter().enumerate() {
+                let active = self.is_active(&item.route);
+                let route = item.route.clone();
+                items.push(
+                    div()
+                        .id(("bar-item", g * 100 + i))
+                        .h_flex()
+                        .flex_none()
+                        .h_8()
+                        .px_3()
+                        .text_13()
+                        .whitespace_nowrap()
+                        .cursor_pointer()
+                        .rounded(books::radius())
+                        .border_1()
+                        .border_color(if cursor == Some(SideEntry::Item(g, i)) {
+                            mark
+                        } else {
+                            transparent_black()
+                        })
+                        .hover(|d| d.bg(hover))
+                        .text_color(colors.item)
+                        .when(active, |d| {
+                            d.bg(colors.active)
+                                .text_color(colors.active_item)
+                                .font_weight(FontWeight::MEDIUM)
+                        })
+                        .child(t(&item.label))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.side_open(route.clone(), window, cx)
+                        }))
+                        .into_any_element(),
+                );
+            }
+        }
+        div()
+            .id("sidebar-bar")
+            .h_flex()
+            .flex_none()
+            .w_full()
+            .h_10()
+            .px_4()
+            .gap_1()
+            .overflow_x_scroll()
+            .bg(colors.background)
+            .border_b_1()
+            .border_color(colors.border)
+            .child(
+                div()
+                    .flex_none()
+                    .mr_2()
+                    .text_13()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colors.company)
+                    .whitespace_nowrap()
+                    .child(title),
+            )
+            .children(items)
     }
 }
 
@@ -1061,6 +1437,7 @@ impl Render for Desk {
             can_back: !self.history.is_empty(),
             can_forward: !self.forward.is_empty(),
         });
+        let mode = sidebar_mode::current(cx);
         div()
             .size_full()
             .h_flex()
@@ -1102,6 +1479,14 @@ impl Render for Desk {
                     // `Sidebar.vue`: Shift+H, unless typing.
                     this.sidebar_hidden = !this.sidebar_hidden;
                     cx.notify();
+                } else if k.key == "h"
+                    && k.modifiers.alt
+                    && !pmod
+                    && !k.modifiers.shift
+                    && !open_modal
+                {
+                    // Latte's own: Alt+H makes the sidebar compact, or full again.
+                    this.switch_sidebar(window, cx);
                 } else if k.key == "," && pmod && !open_modal {
                     // Latte's own: Ctrl+, (⌘,) opens Settings, as in most desktop apps.
                     this.open(Nav::Route(Route::Settings { tab: None }), true, window, cx);
@@ -1189,7 +1574,13 @@ impl Render for Desk {
                     window,
                 )
             }))
-            .when(!self.sidebar_hidden, |d| d.child(self.render_sidebar(cx)))
+            .when(!self.sidebar_hidden, |d| {
+                if mode == SidebarMode::Full {
+                    d.child(self.render_sidebar(cx))
+                } else {
+                    d.child(self.render_compact(window, cx))
+                }
+            })
             .child(
                 div()
                     .v_flex()
@@ -1197,6 +1588,9 @@ impl Render for Desk {
                     .h_full()
                     .overflow_hidden()
                     .bg(white())
+                    .when(!self.sidebar_hidden && mode == SidebarMode::Bar, |d| {
+                        d.child(self.render_bar(window, cx))
+                    })
                     .children(self.error.clone().map(|e| error_message(e, cx)))
                     .child(self.page.clone()),
             )

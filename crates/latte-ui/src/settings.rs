@@ -22,6 +22,7 @@
 use std::collections::HashMap;
 
 use crate::books::{self, Text as _, black, gray, white};
+use crate::sidebar_mode::{self, SidebarMode};
 use crate::theme;
 use crate::widgets::{Button, DialogButton, Kind as DialogKind, Toast, dialog, show_toast};
 use gpui_kit::component::*;
@@ -48,8 +49,8 @@ struct Tab {
     label: &'static str,
 }
 
-/// Not in Books: Appearance, which shows no settings document but the theme and Dark
-/// Mode.
+/// Not in Books: Appearance, which shows no settings document but the theme, Dark Mode
+/// and the sidebar's layout.
 const APPEARANCE: &str = "Appearance";
 
 const TABS: [Tab; 7] = [
@@ -90,6 +91,28 @@ const TABS: [Tab; 7] = [
     },
 ];
 
+/// What Appearance's keys act on; Tab moves between them.
+#[derive(Clone, Copy, PartialEq)]
+enum Stop {
+    /// The theme cards: Left and Right pick one.
+    Theme,
+    /// Dark Mode: Space or Enter turns it on or off.
+    DarkMode,
+    /// The sidebar's layouts: Left and Right pick one.
+    Sidebar,
+}
+
+impl Stop {
+    const ALL: [Stop; 3] = [Stop::Theme, Stop::DarkMode, Stop::Sidebar];
+}
+
+/// The one after `current` in `all`, or before it, going round.
+fn beside<T: Copy + PartialEq>(all: &[T], current: T, forward: bool) -> T {
+    let n = all.len();
+    let at = all.iter().position(|x| *x == current).unwrap_or(0);
+    all[(at + if forward { 1 } else { n - 1 }) % n]
+}
+
 pub struct SettingsPage {
     session: Shared,
     tab: &'static str,
@@ -97,9 +120,8 @@ pub struct SettingsPage {
     error: Option<String>,
     /// Whether System's Advanced section is unfolded; it starts folded.
     advanced_open: bool,
-    /// On Appearance, what the keys act on: the theme cards (Left and Right pick one) or,
-    /// with `true`, Dark Mode (Space or Enter turns it on or off). Tab moves between them.
-    on_dark_mode: bool,
+    /// On Appearance, what the keys act on.
+    stop: Stop,
     focus: FocusHandle,
     /// Appearance's Tab, caught before the window's root takes it.
     _tab_key: Subscription,
@@ -123,7 +145,7 @@ impl SettingsPage {
             forms: HashMap::new(),
             error: None,
             advanced_open: false,
-            on_dark_mode: false,
+            stop: Stop::Theme,
             focus: cx.focus_handle(),
             _tab_key: Self::tab_key(cx),
             _subscriptions: Vec::new(),
@@ -195,7 +217,7 @@ impl SettingsPage {
         self.tab = id;
         if id == APPEARANCE {
             // Appearance has no form to hold the focus: Settings keeps it, for its keys.
-            self.on_dark_mode = false;
+            self.stop = Stop::Theme;
             self.focus.focus(window, cx);
             cx.notify();
             return;
@@ -333,10 +355,10 @@ impl SettingsPage {
             .gap_2()
             .border_1()
             .rounded(books::radius_lg())
-            .border_color(if self.on_dark_mode {
-                transparent_black()
-            } else {
+            .border_color(if self.stop == Stop::Theme {
                 gray(500)
+            } else {
+                transparent_black()
             })
             .child(
                 div()
@@ -367,7 +389,7 @@ impl SettingsPage {
                     .p_1()
                     .rounded(books::radius())
                     .border_1()
-                    .border_color(if self.on_dark_mode {
+                    .border_color(if self.stop == Stop::DarkMode {
                         gray(500)
                     } else {
                         transparent_black()
@@ -386,7 +408,39 @@ impl SettingsPage {
             })))
     }
 
-    /// On Appearance, Tab (or Shift+Tab) moves between the themes and Dark Mode.
+    /// Not in Books: Appearance's Sidebar, a card for each layout (`crate::sidebar_mode`),
+    /// used and kept as the theme is.
+    fn sidebar(&self, cx: &mut Context<Self>) -> Div {
+        let hint = crate::widgets::key_hint(
+            t("Switch between the full and the compact sidebar"),
+            &[latte_core::views::shortcuts::ALT, "H"],
+        );
+        div().border_t_1().border_color(gray(200)).child(
+            div()
+                .v_flex()
+                .p_4()
+                .gap_2()
+                .border_1()
+                .rounded(books::radius_lg())
+                .border_color(if self.stop == Stop::Sidebar {
+                    gray(500)
+                } else {
+                    transparent_black()
+                })
+                .child(
+                    div()
+                        .text_13()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gray(900))
+                        .child(t("Sidebar")),
+                )
+                .child(sidebar_mode::cards(cx))
+                .child(div().text_12().text_color(gray(600)).child(hint)),
+        )
+    }
+
+    /// On Appearance, Tab (or Shift+Tab) moves between the themes, Dark Mode and the
+    /// sidebar's layouts.
     fn tab_key(cx: &mut Context<Self>) -> Subscription {
         let this = cx.entity().downgrade();
         cx.intercept_keystrokes(move |event, window, cx| {
@@ -397,7 +451,7 @@ impl SettingsPage {
             }
             this.update(cx, |this, cx| {
                 if this.tab == APPEARANCE && this.focus.is_focused(window) {
-                    this.on_dark_mode = !this.on_dark_mode;
+                    this.stop = beside(&Stop::ALL, this.stop, !m.shift);
                     cx.notify();
                     cx.stop_propagation();
                 }
@@ -406,26 +460,22 @@ impl SettingsPage {
         })
     }
 
-    /// Appearance's keys: Left and Right pick the theme before or after, Space and Enter
-    /// turn Dark Mode on or off.
+    /// Appearance's keys: Left and Right pick the theme or the sidebar's layout before or
+    /// after, Space and Enter turn Dark Mode on or off.
     fn appearance_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match key {
-            "left" | "right" | "up" | "down" if !self.on_dark_mode => {
-                let all = theme::ThemeId::ALL;
-                let at = all
-                    .iter()
-                    .position(|id| *id == theme::current())
-                    .unwrap_or(0);
-                let n = all.len();
-                let next = if matches!(key, "right" | "down") {
-                    (at + 1) % n
+            "left" | "right" | "up" | "down" if self.stop != Stop::DarkMode => {
+                let forward = matches!(key, "right" | "down");
+                if self.stop == Stop::Theme {
+                    let next = beside(&theme::ThemeId::ALL, theme::current(), forward);
+                    theme::choose(next, cx);
                 } else {
-                    (at + n - 1) % n
-                };
-                theme::choose(all[next], cx);
+                    let current = sidebar_mode::current(cx);
+                    sidebar_mode::choose(beside(&SidebarMode::ALL, current, forward), cx);
+                }
                 cx.notify();
             }
-            "space" | "enter" if self.on_dark_mode => {
+            "space" | "enter" if self.stop == Stop::DarkMode => {
                 let on = self.session.borrow().dark_mode();
                 self.set_dark_mode(!on, window, cx);
             }
@@ -707,7 +757,9 @@ impl Render for SettingsPage {
                     .overflow_y_scroll()
                     .children(self.forms.get(self.schema()).cloned())
                     .when(self.tab == APPEARANCE, |d| {
-                        d.child(self.themes(cx)).child(self.dark_mode(cx))
+                        d.child(self.themes(cx))
+                            .child(self.dark_mode(cx))
+                            .child(self.sidebar(cx))
                     })
                     .children(self.region_sections(cx))
                     .when(self.tab == "SystemSettings", |d| {
