@@ -122,6 +122,21 @@ impl SideEntry {
     }
 }
 
+/// The group whose pages a compact sidebar shows: the one the keyboard is in, and with the
+/// pages in a bar, which is always there, else the one `picked`, else the page's own.
+pub fn shown_group(
+    mode: SidebarMode,
+    cursor: Option<SideEntry>,
+    picked: Option<usize>,
+    active: Option<usize>,
+) -> Option<usize> {
+    let bar = mode == SidebarMode::Bar;
+    cursor
+        .map(SideEntry::group)
+        .or(picked.filter(|_| bar))
+        .or(active.filter(|_| bar))
+}
+
 /// Where an arrow key goes from `at` in a compact sidebar, whose groups have `items` items
 /// each; `None` to stay. Up and Down move through the icons and a menu's pages; the pages
 /// of the bar are side by side, so there Left and Right do. Right goes into a group's
@@ -270,7 +285,7 @@ pub fn cards(cx: &App) -> Div {
 #[cfg(test)]
 mod tests {
     use super::SideEntry::{Group, Item};
-    use super::{SidebarMode, step_compact};
+    use super::{SidebarMode, shown_group, step_compact};
 
     /// Get Started, with no pages of its own, then a group of three and one of two.
     const ITEMS: [usize; 3] = [0, 3, 2];
@@ -291,6 +306,25 @@ mod tests {
         assert_eq!(Full.switched(Some(Full)), Menus);
         assert_eq!(Menus.switched(Some(Menus)), Full);
         assert_eq!(Bar.switched(Some(Bar)), Full);
+    }
+
+    #[test]
+    fn a_menu_opens_only_for_the_keyboards_group() {
+        let menus = |cursor, picked| shown_group(SidebarMode::Menus, cursor, picked, Some(0));
+        assert_eq!(menus(Some(Item(1, 2)), None), Some(1));
+        assert_eq!(menus(None, None), None);
+        // Picked in the bar before the layout was changed to menus: no menu opens by itself.
+        assert_eq!(menus(None, Some(2)), None);
+    }
+
+    #[test]
+    fn the_bar_shows_the_picked_group_until_the_pages_own() {
+        let bar = |cursor, picked, active| shown_group(SidebarMode::Bar, cursor, picked, active);
+        assert_eq!(bar(Some(Group(1)), Some(2), Some(0)), Some(1));
+        assert_eq!(bar(None, Some(2), Some(0)), Some(2));
+        assert_eq!(bar(None, None, Some(0)), Some(0));
+        // Settings, in no group.
+        assert_eq!(bar(None, None, None), None);
     }
 
     #[test]
