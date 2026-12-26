@@ -563,6 +563,57 @@ fn the_working_period_sets_the_reports_dates() {
     assert_eq!(profit.get("toDate"), FilterValue::Date(period.to));
 }
 
+/// A date given alone is kept: the other is left open, or for the Trial Balance, which
+/// needs both, is that of the date's fiscal year.
+#[test]
+fn a_report_given_one_date_keeps_it() {
+    let fyo = ledger();
+    let formatter = Formatter::new(&fyo).unwrap();
+    for name in ["general-ledger", "stock-ledger", "stock-balance"] {
+        for (given, other) in [("fromDate", "toDate"), ("toDate", "fromDate")] {
+            let mut report = get_report(name).unwrap();
+            report.set(given, FilterValue::Date(date(2025, 4, 5)));
+            report.run(&fyo, &formatter).unwrap();
+            assert_eq!(
+                report.get(given),
+                FilterValue::Date(date(2025, 4, 5)),
+                "{name} {given}"
+            );
+            assert_eq!(report.get(other), FilterValue::Null, "{name} {other}");
+        }
+    }
+
+    // From 5 April there is the invoice of the 10th, not the journal entry of the 1st.
+    let mut report = GeneralLedger::default();
+    report.set("fromDate", FilterValue::Date(date(2025, 4, 5)));
+    let rows = values(&report.run(&fyo, &formatter).unwrap());
+    let lists = |account: &str| rows.iter().flatten().any(|value| value == account);
+    assert!(lists("Debtors"));
+    assert!(!lists("Discounts"));
+
+    // The company's fiscal year is January to December.
+    for (given, day, from, to) in [
+        (
+            "fromDate",
+            date(2025, 4, 5),
+            date(2025, 4, 5),
+            date(2025, 12, 31),
+        ),
+        (
+            "toDate",
+            date(2025, 6, 30),
+            date(2025, 1, 1),
+            date(2025, 6, 30),
+        ),
+    ] {
+        let mut trial = TrialBalance::default();
+        trial.set(given, FilterValue::Date(day));
+        trial.set_default_filters(&fyo, date(2026, 12, 12));
+        assert_eq!(trial.get("fromDate"), FilterValue::Date(from));
+        assert_eq!(trial.get("toDate"), FilterValue::Date(to));
+    }
+}
+
 #[test]
 fn ledgers_default_to_the_twelve_months_to_today() {
     let mut report = GeneralLedger::default();

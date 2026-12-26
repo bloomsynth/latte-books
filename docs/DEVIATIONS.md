@@ -88,6 +88,7 @@ Latte fixes are also described one by one in [BOOKS-BUGS.md](BOOKS-BUGS.md).
 | Balance Sheet profit | Left out, so the sides differ | A row for the profit not yet closed, and a total that equals the assets | Books bug |
 | Until Date periods | Counted back from the To Date, which defaults to tomorrow; columns labelled by their last day | Whole calendar months, and fiscal quarters, half years and years; the latest ends on the To Date, which defaults to today; Profit And Loss columns named by their months ("Dec 2026 (to Dec 12)") | Books bug |
 | General Ledger, Stock Ledger and Stock Balance default dates | A year ago to tomorrow | The twelve calendar months to today | Books bug |
+| A report given only one date | The General Ledger, Stock Ledger and Stock Balance replace a From Date given alone with their default dates, and the Trial Balance either date | The date is kept; the other is left open, or in the Trial Balance is that of its fiscal year | Books bug |
 | Until Date reports' first day | Read from a day before the first period, then left out | Read from the first period's start | Books bug |
 | Trial Balance closing | The entries after the To Date | The opening plus the period | Books bug |
 | Trial Balance period | Ends before the To Date; the default To Date is the day before the year ends | Includes the To Date; the default is the whole fiscal year | Books bug |

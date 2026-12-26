@@ -28,7 +28,7 @@ pub struct StockBalance {
 impl StockBalance {
     /// `setDefaultFilters`: the twelve calendar months to today.
     pub fn set_default_filters(&mut self, today: Date) {
-        if self.to_date.is_none() {
+        if self.from_date.is_none() && self.to_date.is_none() {
             let (from, to) = crate::reports::last_twelve_months(today);
             self.from_date = Some(from);
             self.to_date = Some(to);

@@ -35,11 +35,11 @@ pub struct TrialBalance {
 impl TrialBalance {
     /// `setDefaultFilters`: the fiscal year today is in.
     pub fn set_default_filters(&mut self, fyo: &Fyo, today: Date) {
-        if self.from_date.is_none() || self.to_date.is_none() {
-            let (from, to) = current_fiscal_year(fyo, today);
-            self.from_date = Some(from);
-            self.to_date = Some(to);
-        }
+        // A date given alone is kept, and the other is that of its fiscal year.
+        let within = self.from_date.or(self.to_date).unwrap_or(today);
+        let (from, to) = current_fiscal_year(fyo, within);
+        self.from_date.get_or_insert(from);
+        self.to_date.get_or_insert(to);
     }
 
     /// The opening range (before the From Date) and the period.

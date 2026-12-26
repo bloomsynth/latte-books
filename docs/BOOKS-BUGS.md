@@ -290,6 +290,17 @@ what Books already saved is left as it is.
 - **How we know:** from the code.
 - **Test:** `ledgers_default_to_the_twelve_months_to_today`.
 
+### A report given one date loses it
+
+- **In Books:** a From Date without a To Date is replaced by the default dates in the
+  General Ledger, Stock Ledger and Stock Balance. In the Trial Balance, so is either date
+  given alone.
+- **What it does to your books:** the report covers other dates than the one you chose.
+- **In Latte:** the date is kept. The other is left open, or in the Trial Balance is that
+  of the date's fiscal year.
+- **How we know:** from the code.
+- **Test:** `a_report_given_one_date_keeps_it`.
+
 ### The Trial Balance's closing isn't the closing
 
 - **In Books:** the closing columns show the entries after the To Date, not the opening

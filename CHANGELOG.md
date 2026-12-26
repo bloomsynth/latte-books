@@ -17,6 +17,12 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+### Fixes
+
+- **Reports with one date:** the General Ledger, Stock Ledger, Stock Balance and Trial
+  Balance keep a From Date set without a To Date, instead of going back to their default
+  dates.
+
 ## [0.1.0-beta.16] - 2026-12-22
 
 Submitted sales and purchase invoices can now be corrected, even after they're paid.

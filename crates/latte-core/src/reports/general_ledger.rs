@@ -5,6 +5,7 @@
 //   alone, so the entries of the To Date itself are left out.
 // - Shipments and purchase receipts are offered as reference types when inventory is on.
 //   Books offers them only when it is off.
+// - A From Date without a To Date is kept. Books sets both to the defaults.
 
 use jiff::civil::Date;
 use jiff::{ToSpan, ZonedDateTime};
@@ -51,9 +52,10 @@ impl Default for GeneralLedger {
 }
 
 impl GeneralLedger {
-    /// `setDefaultFilters`: the twelve calendar months to today.
+    /// `setDefaultFilters`: the twelve calendar months to today. A date given alone leaves
+    /// the other open.
     pub fn set_default_filters(&mut self, today: Date) {
-        if self.to_date.is_none() {
+        if self.from_date.is_none() && self.to_date.is_none() {
             let (from, to) = crate::reports::last_twelve_months(today);
             self.from_date = Some(from);
             self.to_date = Some(to);
