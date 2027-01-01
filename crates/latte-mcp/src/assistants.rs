@@ -2,9 +2,13 @@
 //! Assistants" does: an entry for `latte-mcp` goes into each assistant's own config, and
 //! disconnecting takes out only that entry.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+
+mod jsonc;
+mod yaml;
 
 /// The name of Latte's entry in an assistant's config.
 pub const ENTRY: &str = "latte-books";
@@ -17,6 +21,14 @@ pub enum Kind {
     /// `config.toml`, so one entry connects both.
     Codex,
     Cursor,
+    /// Copilot in VS Code, which shares its config with Copilot's command line.
+    VsCode,
+    Zed,
+    Antigravity,
+    /// Nous Research's Hermes Agent.
+    Hermes,
+    OpenCode,
+    Pi,
 }
 
 impl Kind {
@@ -26,6 +38,12 @@ impl Kind {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "ChatGPT Codex",
             Self::Cursor => "Cursor",
+            Self::VsCode => "VS Code (GitHub Copilot)",
+            Self::Zed => "Zed",
+            Self::Antigravity => "Google Antigravity",
+            Self::Hermes => "Hermes Agent",
+            Self::OpenCode => "OpenCode",
+            Self::Pi => "Pi",
         }
     }
 
@@ -35,7 +53,42 @@ impl Kind {
             Self::ClaudeDesktop => "Quit and reopen Claude Desktop.",
             Self::Cursor => "Reopen Cursor.",
             Self::Codex => "Restart ChatGPT and use a Codex or Work chat.",
-            Self::ClaudeCode => "Start a new session.",
+            Self::VsCode => "Reopen VS Code.",
+            Self::Zed => "Reopen Zed.",
+            Self::Antigravity => "Reopen Antigravity.",
+            Self::OpenCode => "Reopen OpenCode.",
+            Self::ClaudeCode | Self::Hermes | Self::Pi => "Start a new session.",
+        }
+    }
+
+    /// Whether the assistant, as it comes, asks the person before it uses a tool that
+    /// changes something. Those that don't have only what `latte-mcp` tells them: to save
+    /// drafts, and to ask before submitting.
+    pub fn asks_first(self) -> bool {
+        !matches!(self, Self::Hermes | Self::OpenCode | Self::Pi)
+    }
+
+    /// Where the assistant's JSON config keeps its servers, the place to add one first.
+    fn places(self) -> &'static [jsonc::Place] {
+        match self {
+            Self::Zed => &[&["context_servers"]],
+            // OpenCode 2 moved them to `mcp.servers`, and reads both.
+            Self::OpenCode => &[&["mcp"], &["mcp", "servers"]],
+            _ => &[&["mcpServers"]],
+        }
+    }
+
+    /// Latte's entry in the assistant's JSON config.
+    fn entry(self, command: &str) -> Value {
+        match self {
+            Self::ClaudeCode => {
+                json!({ "type": "stdio", "command": command, "args": [], "env": {} })
+            }
+            Self::VsCode => {
+                json!({ "type": "stdio", "command": command, "args": [], "tools": ["*"] })
+            }
+            Self::OpenCode => json!({ "type": "local", "command": [command] }),
+            _ => json!({ "command": command, "args": [] }),
         }
     }
 }
@@ -51,6 +104,13 @@ pub struct Assistant {
 
 fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
+/// A folder named by an environment variable, if it is set.
+fn env_dir(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
 }
 
 /// The assistants Latte can connect, found or not.
@@ -69,9 +129,7 @@ pub fn all() -> Vec<Assistant> {
     } else {
         Some(home.join(".config").join("Claude"))
     };
-    let codex_dir = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".codex"));
+    let codex_dir = env_dir("CODEX_HOME").unwrap_or_else(|| home.join(".codex"));
     let mut list = Vec::new();
     if let Some(dir) = desktop_dir {
         list.push(Assistant {
@@ -97,7 +155,104 @@ pub fn all() -> Vec<Assistant> {
         found: cursor_dir.is_dir(),
         config: cursor_dir.join("mcp.json"),
     });
+    // VS Code's Copilot reads Copilot's own config, not VS Code's `mcp.json`, which is for
+    // the older chat that goes away in February 2027.
+    let copilot_dir = env_dir("COPILOT_HOME").unwrap_or_else(|| home.join(".copilot"));
+    list.push(Assistant {
+        kind: Kind::VsCode,
+        found: copilot_dir.is_dir() || home.join(".vscode").is_dir(),
+        config: copilot_dir.join("mcp-config.json"),
+    });
+    let xdg_dir = env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+    let zed_dir = if cfg!(windows) {
+        env_dir("APPDATA").map(|dir| dir.join("Zed"))
+    } else if cfg!(target_os = "macos") {
+        Some(home.join(".config").join("zed"))
+    } else {
+        Some(xdg_dir.join("zed"))
+    };
+    if let Some(dir) = zed_dir {
+        list.push(Assistant {
+            kind: Kind::Zed,
+            found: dir.is_dir(),
+            config: dir.join("settings.json"),
+        });
+    }
+    let gemini_dir = home.join(".gemini");
+    list.push(Assistant {
+        kind: Kind::Antigravity,
+        // `.gemini` alone may be Gemini CLI's.
+        found: ["antigravity", "antigravity-cli", "config"]
+            .iter()
+            .any(|name| gemini_dir.join(name).is_dir()),
+        config: gemini_dir.join("config").join("mcp_config.json"),
+    });
+    if let Some(dir) = hermes_dir(&home) {
+        list.push(Assistant {
+            kind: Kind::Hermes,
+            found: dir.is_dir(),
+            config: dir.join("config.yaml"),
+        });
+    }
+    // OpenCode uses `.config` on every system.
+    let opencode_dir = xdg_dir.join("opencode");
+    list.push(Assistant {
+        kind: Kind::OpenCode,
+        found: opencode_dir.is_dir(),
+        config: opencode_config(&opencode_dir),
+    });
+    let pi_dir = env_dir("PI_CODING_AGENT_DIR").unwrap_or_else(|| home.join(".pi").join("agent"));
+    list.push(Assistant {
+        kind: Kind::Pi,
+        found: pi_dir.is_dir(),
+        config: pi_dir.join("mcp.json"),
+    });
     list
+}
+
+/// Hermes' folder (`get_hermes_home` in its `hermes_constants.py`), or that of the profile
+/// made the default with `hermes profile use`.
+fn hermes_dir(home: &Path) -> Option<PathBuf> {
+    if let Some(dir) = env_dir("HERMES_HOME") {
+        return Some(dir);
+    }
+    let root = if cfg!(windows) {
+        env_dir("LOCALAPPDATA")?.join("hermes")
+    } else {
+        home.join(".hermes")
+    };
+    let profile = std::fs::read_to_string(root.join("active_profile")).unwrap_or_default();
+    let profile = profile.trim();
+    if !profile.is_empty() && profile != "default" {
+        let dir = root.join("profiles").join(profile);
+        if dir.is_dir() {
+            return Some(dir);
+        }
+    }
+    Some(root)
+}
+
+/// OpenCode's config in `dir`. It reads `opencode.json` and `opencode.jsonc` together: the
+/// one with Latte's entry, or else the one that is there.
+fn opencode_config(dir: &Path) -> PathBuf {
+    let files = [dir.join("opencode.jsonc"), dir.join("opencode.json")];
+    let connected = files.iter().find(|file| {
+        read(file)
+            .ok()
+            .flatten()
+            .is_some_and(|text| jsonc::command(&text, Kind::OpenCode.places()).is_some())
+    });
+    connected
+        .or_else(|| files.iter().find(|file| file.is_file()))
+        .unwrap_or(&files[1])
+        .clone()
+}
+
+/// What to paste into an assistant that isn't in the list: the entry most of them read.
+pub fn setup_text(server: &Path) -> String {
+    let entry = json!({ "command": server.to_string_lossy(), "args": [] });
+    let text = json!({ "mcpServers": { ENTRY: entry } });
+    serde_json::to_string_pretty(&text).expect("JSON text")
 }
 
 /// Whether the ChatGPT desktop app is installed: from the Microsoft Store on Windows, where
@@ -142,29 +297,29 @@ fn read(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-/// Writes through a file beside it, so the assistant never reads half a config.
+/// Writes through a file beside it, so the assistant never reads half a config. A config
+/// that is a link to a file kept elsewhere stays one, and who may read it stays the same:
+/// some hold keys.
 fn write(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
+    let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let mut temp = path.as_os_str().to_owned();
     temp.push(".latte-tmp");
     let temp = PathBuf::from(temp);
-    std::fs::write(&temp, text)
-        .and_then(|()| std::fs::rename(&temp, path))
-        .map_err(|e| format!("Couldn't write {}: {e}", path.display()))
-}
-
-fn read_json(path: &Path) -> Result<Value, String> {
-    match read(path)? {
-        Some(text) if !text.trim().is_empty() => serde_json::from_str(&text).map_err(|e| {
-            format!(
-                "{} isn't valid JSON ({e}), so it was left as it is",
-                path.display()
-            )
-        }),
-        _ => Ok(json!({})),
-    }
+    let written = std::fs::File::create(&temp).and_then(|mut file| {
+        if let Ok(old) = std::fs::metadata(path) {
+            file.set_permissions(old.permissions())?;
+        }
+        file.write_all(text.as_bytes())?;
+        drop(file);
+        std::fs::rename(&temp, path)
+    });
+    written.map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        format!("Couldn't write {}: {e}", path.display())
+    })
 }
 
 fn read_toml(path: &Path) -> Result<toml_edit::DocumentMut, String> {
@@ -189,15 +344,8 @@ impl Assistant {
                     .as_str()?;
                 Some(PathBuf::from(command))
             }
-            _ => {
-                let config = read_json(&self.config).ok()?;
-                let command = config
-                    .get("mcpServers")?
-                    .get(ENTRY)?
-                    .get("command")?
-                    .as_str()?;
-                Some(PathBuf::from(command))
-            }
+            Kind::Hermes => yaml::command(&read(&self.config).ok()??).map(PathBuf::from),
+            kind => jsonc::command(&read(&self.config).ok()??, kind.places()).map(PathBuf::from),
         }
     }
 
@@ -226,25 +374,17 @@ impl Assistant {
                 servers.insert(ENTRY, toml_edit::Item::Table(entry));
                 write(&self.config, &doc.to_string())
             }
-            kind => {
-                let mut config = read_json(&self.config)?;
-                let entry = if kind == Kind::ClaudeCode {
-                    json!({ "type": "stdio", "command": command, "args": [], "env": {} })
-                } else {
-                    json!({ "command": command, "args": [] })
-                };
-                let object = config
-                    .as_object_mut()
-                    .ok_or_else(|| format!("{} isn't a JSON object", self.config.display()))?;
-                let servers = object.entry("mcpServers").or_insert_with(|| json!({}));
-                servers
-                    .as_object_mut()
-                    .ok_or("mcpServers isn't an object")?
-                    .insert(ENTRY.to_owned(), entry);
-                let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-                write(&self.config, &text)
-            }
+            Kind::Hermes => self.change(|text| yaml::add(text, &command)),
+            kind => self.change(|text| jsonc::add(text, kind.places(), &kind.entry(&command))),
         }
+    }
+
+    /// Changes the config's text, leaving the file as it is if that can't be done.
+    fn change(&self, change: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
+        let text = read(&self.config)?.unwrap_or_default();
+        let text = change(&text)
+            .map_err(|e| format!("{} {e}, so it was left as it is", self.config.display()))?;
+        write(&self.config, &text)
     }
 
     /// Takes out Latte's entry, leaving the rest of the config.
@@ -263,14 +403,8 @@ impl Assistant {
                 }
                 write(&self.config, &doc.to_string())
             }
-            _ => {
-                let mut config = read_json(&self.config)?;
-                if let Some(servers) = config.get_mut("mcpServers").and_then(Value::as_object_mut) {
-                    servers.remove(ENTRY);
-                }
-                let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-                write(&self.config, &text)
-            }
+            Kind::Hermes => self.change(yaml::remove),
+            kind => self.change(|text| jsonc::remove(text, kind.places())),
         }
     }
 }
@@ -373,6 +507,107 @@ mod tests {
         let value: Value =
             serde_json::from_str(&std::fs::read_to_string(&assistant.config).unwrap()).unwrap();
         assert_eq!(value["mcpServers"][ENTRY]["type"], "stdio");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every assistant's entry, in its own file and shape.
+    #[test]
+    fn each_assistant_gets_its_own_entry() {
+        let dir = temp_dir("shapes");
+        let server = dir.join("latte-mcp");
+        let command = server.to_string_lossy().to_string();
+        let plain = json!({ "command": command, "args": [] });
+        let cases = [
+            (Kind::Cursor, json!({ "mcpServers": { ENTRY: plain } })),
+            (Kind::Antigravity, json!({ "mcpServers": { ENTRY: plain } })),
+            (Kind::Pi, json!({ "mcpServers": { ENTRY: plain } })),
+            (Kind::Zed, json!({ "context_servers": { ENTRY: plain } })),
+            (
+                Kind::VsCode,
+                json!({ "mcpServers": { ENTRY: {
+                    "type": "stdio", "command": command, "args": [], "tools": ["*"]
+                } } }),
+            ),
+            (
+                Kind::OpenCode,
+                json!({ "mcp": { ENTRY: { "type": "local", "command": [command] } } }),
+            ),
+        ];
+        for (kind, expected) in cases {
+            let assistant = Assistant {
+                kind,
+                config: dir.join(format!("{kind:?}")).join("config.json"),
+                found: true,
+            };
+            assistant.connect(&server).unwrap();
+            let text = std::fs::read_to_string(&assistant.config).unwrap();
+            let value: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(value, expected, "{kind:?}");
+            assert_eq!(assistant.connected_to().as_ref(), Some(&server));
+            assistant.disconnect().unwrap();
+            assert!(!assistant.is_connected());
+        }
+        let hermes = Assistant {
+            kind: Kind::Hermes,
+            config: dir.join("config.yaml"),
+            found: true,
+        };
+        hermes.connect(&server).unwrap();
+        assert_eq!(hermes.connected_to(), Some(server));
+        hermes.disconnect().unwrap();
+        assert!(!hermes.is_connected());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_config_that_isnt_valid_is_left() {
+        let dir = temp_dir("invalid");
+        for (kind, text) in [(Kind::Zed, "{ \"a\": "), (Kind::Hermes, "a: [\n")] {
+            let assistant = Assistant {
+                kind,
+                config: dir.join("config"),
+                found: true,
+            };
+            std::fs::write(&assistant.config, text).unwrap();
+            let error = assistant.connect(Path::new("latte-mcp")).unwrap_err();
+            assert!(error.ends_with("so it was left as it is"), "{error}");
+            assert_eq!(std::fs::read_to_string(&assistant.config).unwrap(), text);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opencodes_config_is_the_one_with_the_entry() {
+        let dir = temp_dir("opencode");
+        let (json, jsonc) = (dir.join("opencode.json"), dir.join("opencode.jsonc"));
+        assert_eq!(opencode_config(&dir), json);
+        std::fs::write(&jsonc, "{}").unwrap();
+        assert_eq!(opencode_config(&dir), jsonc);
+        std::fs::write(&json, r#"{"mcp":{"latte-books":{"command":["x"]}}}"#).unwrap();
+        assert_eq!(opencode_config(&dir), json);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Hermes' config may hold keys, and a config may be a link into a dotfiles folder.
+    #[cfg(unix)]
+    #[test]
+    fn a_private_linked_config_stays_private_and_linked() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("linked");
+        let (real, link) = (dir.join("real.yaml"), dir.join("config.yaml"));
+        std::fs::write(&real, "model: a\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let hermes = Assistant {
+            kind: Kind::Hermes,
+            config: link.clone(),
+            found: true,
+        };
+        hermes.connect(Path::new("latte-mcp")).unwrap();
+        assert!(link.is_symlink());
+        assert!(std::fs::read_to_string(&real).unwrap().contains(ENTRY));
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
