@@ -416,8 +416,7 @@ for Tally).
   unless set to, so the page says so beside them. Tried with Hermes 0.19, OpenCode 1.19 and
   2.7 and Pi 1.12, which connect and list the tools; the others follow their documentation.
   A model the person hosts is chosen in the assistant, so Latte needs no setting for one.*
-- Later: a "Changes by assistants" list in the app, setup for Windsurf, and Latte's own
-  confirmation of a submit, cancel or delete for assistants that don't ask.
+- Later: a "Changes by assistants" list in the app, and setup for Windsurf.
 - Next: an invoice in a foreign currency made by an assistant gets exchange rate 1 (Latte
   doesn't fetch rates yet, see DEVIATIONS.md), so a ₹30 item becomes €30 with no warning.
   `latte-mcp` should refuse or warn when no rate is given, and the app should be able to
