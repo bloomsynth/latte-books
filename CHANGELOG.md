@@ -29,7 +29,7 @@ own computer.
   use a model you host yourself, so your accounts stay on your computer. These three don't
   ask before they change something unless you set them to, and the page says so.
 - **Any other assistant:** press Copy Setup beside Another assistant and paste it into your
-  assistant's settings.
+  assistant's MCP server settings.
 
 ## [0.1.0-beta.17] - 2026-12-27
 

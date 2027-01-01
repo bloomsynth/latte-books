@@ -69,7 +69,9 @@ impl AssistantsPage {
         match assistants::server_path() {
             Some(server) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(assistants::setup_text(&server)));
-                self.info = Some(t("Copied. Paste it into your assistant's settings."));
+                self.info = Some(t(
+                    "Copied. Paste it into your assistant's MCP server settings.",
+                ));
             }
             None => self.error = Some(t(MISSING)),
         }
@@ -165,7 +167,7 @@ impl AssistantsPage {
                 Some((
                     t(
                         "Any assistant that can use apps on this computer, self-hosted ones \
-                       included. Copy the setup and paste it into its settings.",
+                       included. Copy the setup and paste it into its MCP server settings.",
                     ),
                     muted,
                 )),

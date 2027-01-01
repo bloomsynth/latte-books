@@ -383,7 +383,8 @@ for Tally).
   - A "Set up AI assistants" screen lists the assistants found on the computer, such as
     Claude Desktop, Claude Code and Codex, each with Connect and Disconnect. Connect adds
     the entry; Disconnect removes only Latte's entry.
-  - The words "MCP", "server" and "config" don't appear in the app.
+  - The words "MCP", "server" and "config" don't appear in the app, except beside "Another
+    assistant", where the person has to find the MCP server settings themselves.
   - It works with Latte closed. It uses the company the app last opened (or the one chosen
     on that screen), and tells the assistant which company that is. Changes an assistant
     makes while the app is open show up in the app.
