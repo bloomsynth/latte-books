@@ -19,6 +19,18 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+Latte Books now works with many more AI assistants, including ones that run a model on your
+own computer.
+
+### What's new
+
+- **More AI assistants:** connect Google Antigravity, VS Code (GitHub Copilot), Hermes Agent,
+  OpenCode, Pi or Zed in a click from Tools → AI Assistants. Hermes, OpenCode and Pi can
+  use a model you host yourself, so your accounts stay on your computer. These three don't
+  ask before they change something unless you set them to, and the page says so.
+- **Any other assistant:** press Copy Setup beside Another assistant and paste it into your
+  assistant's MCP server settings.
+
 ## [0.1.0-beta.17] - 2026-12-27
 
 The sidebar can now shrink to a strip of icons, for more room without hiding it.

@@ -23,8 +23,12 @@ impl EventEmitter<Navigate> for AssistantsPage {}
 
 impl AssistantsPage {
     pub fn new(_: Shared, _: &mut Window, _: &mut Context<Self>) -> Self {
+        // Those on this computer first, each group in `all`'s order. They keep their places
+        // while the page is open.
+        let mut assistants = assistants::all();
+        assistants.sort_by_key(|a| !a.found && !a.is_connected());
         Self {
-            assistants: assistants::all(),
+            assistants,
             error: None,
             info: None,
         }
@@ -56,7 +60,21 @@ impl AssistantsPage {
             Ok(()) => self.info = Some(format!("{name} {}", t("is disconnected."))),
             Err(e) => self.error = Some(e),
         }
-        self.assistants = assistants::all();
+        cx.notify();
+    }
+
+    fn copy_setup(&mut self, cx: &mut Context<Self>) {
+        self.error = None;
+        self.info = None;
+        match assistants::server_path() {
+            Some(server) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(assistants::setup_text(&server)));
+                self.info = Some(t(
+                    "Copied. Paste it into your assistant's MCP server settings.",
+                ));
+            }
+            None => self.error = Some(t(MISSING)),
+        }
         cx.notify();
     }
 
@@ -120,36 +138,79 @@ impl AssistantsPage {
                 .label(t("Connect"))
                 .on_click(cx.listener(move |this, _, _, cx| this.connect(idx, true, cx)))
         };
-        div()
-            .h_flex()
-            .gap_4()
-            .p_3()
-            .rounded_md()
-            .border_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .flex_1()
-                    .v_flex()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(assistant.kind.name()),
-                    )
-                    .child(
-                        div()
-                            .text_12()
-                            .text_color(if connected {
-                                theme.green
-                            } else {
-                                theme.muted_foreground
-                            })
-                            .child(status),
+        let status_color = if connected {
+            theme.green
+        } else {
+            theme.muted_foreground
+        };
+        row(
+            assistant.kind.name(),
+            [
+                Some((status, status_color)),
+                (!assistant.kind.asks_first()).then(|| (t(DOESNT_ASK), theme.muted_foreground)),
+            ],
+            button,
+            cx,
+        )
+    }
+
+    /// For an assistant that isn't in the list.
+    fn render_other(&self, cx: &mut Context<Self>) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let button = Button::new("copy-setup")
+            .small()
+            .label(t("Copy Setup"))
+            .on_click(cx.listener(|this, _, _, cx| this.copy_setup(cx)));
+        row(
+            t("Another assistant"),
+            [
+                Some((
+                    t(
+                        "Any assistant that can use apps on this computer, self-hosted ones \
+                       included. Copy the setup and paste it into its MCP server settings.",
                     ),
-            )
-            .child(button)
+                    muted,
+                )),
+                None,
+            ],
+            button,
+            cx,
+        )
     }
 }
+
+/// An assistant's box: its name, the lines under it and its button.
+fn row(
+    name: impl Into<SharedString>,
+    lines: [Option<(String, Hsla)>; 2],
+    button: Button,
+    cx: &App,
+) -> Div {
+    div()
+        .h_flex()
+        .gap_4()
+        .p_3()
+        .rounded_md()
+        .border_1()
+        .border_color(cx.theme().border)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .v_flex()
+                .child(div().font_weight(FontWeight::MEDIUM).child(name.into()))
+                .children(
+                    lines
+                        .into_iter()
+                        .flatten()
+                        .map(|(line, color)| div().text_12().text_color(color).child(line)),
+                ),
+        )
+        .child(button)
+}
+
+const DOESNT_ASK: &str = "Unless you set it to, it doesn't ask before it changes something. \
+    Latte Books tells it to save drafts and check with you before submitting.";
 
 const MISSING: &str =
     "The part of Latte Books that assistants talk to is missing. Reinstall Latte Books.";
@@ -186,11 +247,13 @@ impl Render for AssistantsPage {
                     .overflow_y_scroll()
                     .child(div().text_color(theme.muted_foreground).child(t(
                         "Work with your accounts from an AI assistant: ask what a customer owes, \
-                         run a report, or have it draft an invoice. Assistants save drafts; \
-                         they ask you before they change anything, and before submitting.",
+                         run a report, or have it draft an invoice. Assistants save drafts, \
+                         and are told to ask you before submitting. Most also ask before they \
+                         change anything; the ones that don't say so below.",
                     )))
                     .child(self.render_company(cx))
-                    .children(rows),
+                    .children(rows)
+                    .child(self.render_other(cx)),
             )
     }
 }

@@ -52,11 +52,13 @@
   Enter moves from field to field and row to row, and Ctrl+S saves. Every page, list and
   report has its keys, and Ctrl+/ shows them all.
 - **Built for AI.** Ask about your accounts, draft invoices or record a month of bills
-  in plain words, from the AI assistant you already use. It asks you before anything is
-  posted to your accounts. Connect one in a click:
+  in plain words, from the AI assistant you already use. It saves drafts, and is told to
+  ask you before anything is posted to your accounts. Connect one in a click:
   - <img src="docs/images/assistants/claude.svg" alt="" height="14" align="absmiddle"> Claude
   - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/chatgpt-dark.svg"><img src="docs/images/assistants/chatgpt-light.svg" alt="" height="14" align="absmiddle"></picture> ChatGPT Codex
   - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/cursor-dark.svg"><img src="docs/images/assistants/cursor-light.svg" alt="" height="14" align="absmiddle"></picture> Cursor
+  - Google Antigravity, VS Code, Hermes, OpenCode, Pi, Zed, or any other that can use apps
+    on your computer
 - **Complete accounting.** Sales, purchases, payments, inventory, point of sale, GST and
   the reports your accountant asks for, in one app.
 - **Your data, on your computer.** Each company is a single file you own. There's no
@@ -123,9 +125,18 @@ Latte Books is made to be worked from an AI assistant as well as by hand. Open
 - <img src="docs/images/assistants/claude.svg" alt="" height="14" align="absmiddle"> Claude Code
 - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/chatgpt-dark.svg"><img src="docs/images/assistants/chatgpt-light.svg" alt="" height="14" align="absmiddle"></picture> ChatGPT Codex
 - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/cursor-dark.svg"><img src="docs/images/assistants/cursor-light.svg" alt="" height="14" align="absmiddle"></picture> Cursor
+- Google Antigravity and VS Code (GitHub Copilot)
+- Hermes Agent, OpenCode, Pi and Zed
 
 In the ChatGPT app, use a Codex or Work chat:
 ordinary ChatGPT chats can't reach apps on your computer yet.
+
+Using something else? Press **Copy Setup** beside **Another assistant** and paste it into
+your assistant's settings for MCP servers.
+
+**To keep everything on your own computer,** use an assistant that runs a model you host,
+such as Hermes, OpenCode or Pi with Ollama, LM Studio or any OpenAI-compatible address.
+Choose the model in the assistant; Latte Books works the same with any.
 
 Then just ask:
 
@@ -137,7 +148,9 @@ Then just ask:
 
 The assistant works through the app, so it can't do anything you couldn't do yourself.
 An invoice with missing details or a journal entry that doesn't balance won't save. New
-documents start as drafts, and it asks you before posting anything to your accounts.
+documents start as drafts, and it's told to ask you before posting anything to your
+accounts. Most assistants also ask before they change anything. Hermes, OpenCode and Pi
+don't unless you set them to, so check what they've done, above all with a small model.
 
 Latte Books doesn't come with an AI or charge for one. You use the assistant you already
 have, and nothing is connected until you press Connect.

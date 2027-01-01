@@ -383,7 +383,8 @@ for Tally).
   - A "Set up AI assistants" screen lists the assistants found on the computer, such as
     Claude Desktop, Claude Code and Codex, each with Connect and Disconnect. Connect adds
     the entry; Disconnect removes only Latte's entry.
-  - The words "MCP", "server" and "config" don't appear in the app.
+  - The words "MCP", "server" and "config" don't appear in the app, except beside "Another
+    assistant", where the person has to find the MCP server settings themselves.
   - It works with Latte closed. It uses the company the app last opened (or the one chosen
     on that screen), and tells the assistant which company that is. Changes an assistant
     makes while the app is open show up in the app.
@@ -410,8 +411,13 @@ for Tally).
   (`latte-templates`, no Typst) and runs the app as `latte-books --print-job` to lay
   them out, so Typst and its fonts are in the app alone: linking them into `latte-mcp`
   as well made it about 60 MB larger and the Windows installer about 15 MB larger.*
-- Later: a "Changes by assistants" list in the app, and setup for VS Code (Copilot) and
-  Windsurf.
+- *More assistants, 2027-01-01 (issue 94): setup for VS Code (Copilot's own config), Zed,
+  Google Antigravity, Hermes Agent, OpenCode and Pi, keeping the comments in their configs,
+  and a "Copy Setup" button for any other. Hermes, OpenCode and Pi run tools without asking
+  unless set to, so the page says so beside them. Tried with Hermes 0.19, OpenCode 1.19 and
+  2.7 and Pi 1.12, which connect and list the tools; the others follow their documentation.
+  A model the person hosts is chosen in the assistant, so Latte needs no setting for one.*
+- Later: a "Changes by assistants" list in the app, and setup for Windsurf.
 - Next: an invoice in a foreign currency made by an assistant gets exchange rate 1 (Latte
   doesn't fetch rates yet, see DEVIATIONS.md), so a ₹30 item becomes €30 with no warning.
   `latte-mcp` should refuse or warn when no rate is given, and the app should be able to
