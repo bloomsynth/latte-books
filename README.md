@@ -57,7 +57,7 @@
   - <img src="docs/images/assistants/claude.svg" alt="" height="14" align="absmiddle"> Claude
   - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/chatgpt-dark.svg"><img src="docs/images/assistants/chatgpt-light.svg" alt="" height="14" align="absmiddle"></picture> ChatGPT Codex
   - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/cursor-dark.svg"><img src="docs/images/assistants/cursor-light.svg" alt="" height="14" align="absmiddle"></picture> Cursor
-  - VS Code, Zed, Google Antigravity, Hermes, OpenCode, Pi, or any other that can use apps
+  - Google Antigravity, VS Code, Hermes, OpenCode, Pi, Zed, or any other that can use apps
     on your computer
 - **Complete accounting.** Sales, purchases, payments, inventory, point of sale, GST and
   the reports your accountant asks for, in one app.
@@ -125,8 +125,8 @@ Latte Books is made to be worked from an AI assistant as well as by hand. Open
 - <img src="docs/images/assistants/claude.svg" alt="" height="14" align="absmiddle"> Claude Code
 - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/chatgpt-dark.svg"><img src="docs/images/assistants/chatgpt-light.svg" alt="" height="14" align="absmiddle"></picture> ChatGPT Codex
 - <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants/cursor-dark.svg"><img src="docs/images/assistants/cursor-light.svg" alt="" height="14" align="absmiddle"></picture> Cursor
-- VS Code (GitHub Copilot), Zed and Google Antigravity
-- Hermes Agent, OpenCode and Pi
+- Google Antigravity and VS Code (GitHub Copilot)
+- Hermes Agent, OpenCode, Pi and Zed
 
 In the ChatGPT app, use a Codex or Work chat:
 ordinary ChatGPT chats can't reach apps on your computer yet.

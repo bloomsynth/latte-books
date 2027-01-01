@@ -23,7 +23,8 @@ impl EventEmitter<Navigate> for AssistantsPage {}
 
 impl AssistantsPage {
     pub fn new(_: Shared, _: &mut Window, _: &mut Context<Self>) -> Self {
-        // Those on this computer first. They keep their places while the page is open.
+        // Those on this computer first, each group in `all`'s order. They keep their places
+        // while the page is open.
         let mut assistants = assistants::all();
         assistants.sort_by_key(|a| !a.found && !a.is_connected());
         Self {

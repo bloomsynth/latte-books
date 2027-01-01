@@ -113,7 +113,8 @@ fn env_dir(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The assistants Latte can connect, found or not.
+/// The assistants Latte can connect, found or not, in the order the page shows them:
+/// Claude, OpenAI and Google, then the rest by how popular they are.
 pub fn all() -> Vec<Assistant> {
     let Some(home) = home() else {
         return Vec::new();
@@ -149,6 +150,15 @@ pub fn all() -> Vec<Assistant> {
         found: codex_dir.is_dir() || chatgpt_installed(&home),
         config: codex_dir.join("config.toml"),
     });
+    let gemini_dir = home.join(".gemini");
+    list.push(Assistant {
+        kind: Kind::Antigravity,
+        // `.gemini` alone may be Gemini CLI's.
+        found: ["antigravity", "antigravity-cli", "config"]
+            .iter()
+            .any(|name| gemini_dir.join(name).is_dir()),
+        config: gemini_dir.join("config").join("mcp_config.json"),
+    });
     let cursor_dir = home.join(".cursor");
     list.push(Assistant {
         kind: Kind::Cursor,
@@ -164,29 +174,6 @@ pub fn all() -> Vec<Assistant> {
         config: copilot_dir.join("mcp-config.json"),
     });
     let xdg_dir = env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
-    let zed_dir = if cfg!(windows) {
-        env_dir("APPDATA").map(|dir| dir.join("Zed"))
-    } else if cfg!(target_os = "macos") {
-        Some(home.join(".config").join("zed"))
-    } else {
-        Some(xdg_dir.join("zed"))
-    };
-    if let Some(dir) = zed_dir {
-        list.push(Assistant {
-            kind: Kind::Zed,
-            found: dir.is_dir(),
-            config: dir.join("settings.json"),
-        });
-    }
-    let gemini_dir = home.join(".gemini");
-    list.push(Assistant {
-        kind: Kind::Antigravity,
-        // `.gemini` alone may be Gemini CLI's.
-        found: ["antigravity", "antigravity-cli", "config"]
-            .iter()
-            .any(|name| gemini_dir.join(name).is_dir()),
-        config: gemini_dir.join("config").join("mcp_config.json"),
-    });
     if let Some(dir) = hermes_dir(&home) {
         list.push(Assistant {
             kind: Kind::Hermes,
@@ -207,6 +194,20 @@ pub fn all() -> Vec<Assistant> {
         found: pi_dir.is_dir(),
         config: pi_dir.join("mcp.json"),
     });
+    let zed_dir = if cfg!(windows) {
+        env_dir("APPDATA").map(|dir| dir.join("Zed"))
+    } else if cfg!(target_os = "macos") {
+        Some(home.join(".config").join("zed"))
+    } else {
+        Some(xdg_dir.join("zed"))
+    };
+    if let Some(dir) = zed_dir {
+        list.push(Assistant {
+            kind: Kind::Zed,
+            found: dir.is_dir(),
+            config: dir.join("settings.json"),
+        });
+    }
     list
 }
 
@@ -508,6 +509,26 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&assistant.config).unwrap()).unwrap();
         assert_eq!(value["mcpServers"][ENTRY]["type"], "stdio");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn claude_openai_and_google_come_first() {
+        let kinds: Vec<Kind> = all().into_iter().map(|a| a.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                Kind::ClaudeDesktop,
+                Kind::ClaudeCode,
+                Kind::Codex,
+                Kind::Antigravity,
+                Kind::Cursor,
+                Kind::VsCode,
+                Kind::Hermes,
+                Kind::OpenCode,
+                Kind::Pi,
+                Kind::Zed,
+            ]
+        );
     }
 
     /// Every assistant's entry, in its own file and shape.
