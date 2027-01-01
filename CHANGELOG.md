@@ -19,6 +19,8 @@ The 0.1.0-beta.4 section is the example to follow.
 
 ## [Unreleased]
 
+## [0.1.0-beta.18] - 2027-01-02
+
 Latte Books now works with many more AI assistants, including ones that run a model on your
 own computer.
 
