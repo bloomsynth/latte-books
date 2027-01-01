@@ -49,7 +49,8 @@ pub fn command(text: &str, places: &[Place]) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Adds `entry` in the first of `places`, or sets its fields in the entry already there,
+/// Adds `entry` in the deepest of `places` the config already has, so it goes beside the other
+/// servers, or else in the first. Or sets its fields in the entry already there,
 /// which keeps anything else the person set on it.
 pub fn add(text: &str, places: &[Place], entry: &Value) -> Result<String, String> {
     let root = parse(text)?;
@@ -69,8 +70,13 @@ pub fn add(text: &str, places: &[Place], entry: &Value) -> Result<String, String
     } else if let Some(existing) = existing {
         existing.set_value(input(entry));
     } else {
+        let place = places
+            .iter()
+            .filter(|place| servers(&root, place).is_some())
+            .max_by_key(|place| place.len())
+            .unwrap_or(&places[0]);
         let mut object = root.object_value_or_create().ok_or("isn't a JSON object")?;
-        for key in places[0] {
+        for key in *place {
             object = object
                 .object_value_or_create(key)
                 .ok_or_else(|| format!("has a \"{key}\" that isn't an object"))?;
@@ -152,6 +158,20 @@ mod tests {
         let value = parse(&after).unwrap().to_serde_value().unwrap();
         assert_eq!(value, json!({ "mcp": { "servers": { ENTRY: entry } } }));
         assert_eq!(command(&remove(&after, OPENCODE).unwrap(), OPENCODE), None);
+    }
+
+    #[test]
+    fn the_entry_goes_beside_the_servers_already_there() {
+        let entry = json!({ "type": "local", "command": ["new"] });
+        for (before, servers) in [
+            (r#"{"mcp":{"servers":{"files":{}}}}"#, "/mcp/servers"),
+            (r#"{"mcp":{"files":{}}}"#, "/mcp"),
+        ] {
+            let after = add(before, OPENCODE, &entry).unwrap();
+            let value = parse(&after).unwrap().to_serde_value().unwrap();
+            let expected = json!({ "files": {}, ENTRY: entry });
+            assert_eq!(value.pointer(servers), Some(&expected), "{after}");
+        }
     }
 
     #[test]
